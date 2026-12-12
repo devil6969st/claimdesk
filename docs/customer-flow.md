@@ -55,6 +55,10 @@ app then shows every policy she holds:
 - Claim type dropdown: Accident / Theft / Flood / Broken glass.
 - Incident date: date picker (defaults to today, cannot be future — policy-active check happens in Level 2).
 - Description: one free-text box, "tell us in your own words".
+- **Choosing Theft changes the routing (D7.4):** Continue jumps straight to the
+  payout screen (step 5), skipping the garage and documents steps. The four theft
+  documents and the three declarations are collected on that screen. The progress
+  bar marks steps 3 and 4 as skipped, and Cause is set to `theft` automatically.
 
 ### Step 3 — "Where is the car being repaired?" (location first — D7.1)
 - **Location dropdown** first: the customer picks the city they are in. Options are
@@ -75,7 +79,7 @@ app then shows every policy she holds:
   **Mechanical or electrical failure** (kept because it's a policy exclusion, M-6;
   practice claim PC-6 depends on it).
 
-### Step 4 — "What documents do you have?" + "What's being repaired?"
+### Step 4 — "What documents do you have?" + "What's being repaired?"  (skipped for theft — D7.4)
 - Documents are **contextual to the claim type** — only the documents that claim
   type requires are listed (mirrors engine B1, D7.2):
   - Accident: RC · Driving licence · Repair estimate · Photos
@@ -93,7 +97,9 @@ app then shows every policy she holds:
   so the customer never itemizes. The UI says the amount is only the basis for
   the check and that **money is released only after the claims team verifies the
   theft** (D7.3); internally one `total` line is stored so Level 2 and the API
-  shape still work. (D1.3)
+  shape still work. (D1.3) Because theft skips steps 3–4 (D7.4), the payout screen
+  also carries the four theft document checkboxes (RC, licence, FIR, both keys)
+  and the three declarations.
 
 ### After submit
 - Confirmation screen: generated claim ID, what happens next, and the list of
@@ -211,3 +217,9 @@ Full record: `.plans/name-login-plan.md`. These supersede D2.4, D2.8 and D2.9.
   both keys and the vehicle. The done screen shows the verification panel and the
   tracking payout caption reads "paid only after our claims team verifies the
   theft".
+- **D7.4 THEFT SKIPS TO THE PAYOUT SCREEN** — choosing Theft and continuing from
+  step 2 lands directly on step 5, skipping the garage and documents steps. That
+  screen carries the theft documents, the declarations, the IDV payout and the
+  verification note. Steps 3–4 are shown as skipped in the progress bar. The
+  claim still needs a `garage_id` for the API/schema, so the app silently uses a
+  garage in the policy's city (no repair is implied); Cause is set to `theft`.

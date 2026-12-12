@@ -514,6 +514,8 @@ label:first-child { margin-top: 0; }
 .steps li.done button { color: var(--ink-soft); }
 .steps li.current .dot { border-color: var(--brand); color: var(--brand); box-shadow: 0 0 0 4px var(--brand-soft); }
 .steps li.current button { color: var(--ink); font-weight: 650; }
+.steps li.skipped { opacity: 0.38; }
+.steps li.skipped .label { text-decoration: line-through; }
 
 .file-card {
   background: #fff;

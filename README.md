@@ -43,7 +43,8 @@ start-all.bat
 - [x] Customer login: name-only demo login → all policies/claims in one call →
       "Your car" dropdown → per-car dashboard (D6.x)
 - [x] Filing polish: location-first garages, per-claim-type documents with hints,
-      compulsory ops verification on theft claims (D7.x)
+      theft claims jump straight to the payout screen and are verified by ops
+      before payment (D7.x)
 - [ ] Level 2 UI: ops maths/SLA/NCB panels and customer L2 status treatment
 - [ ] Level 3: agent
 

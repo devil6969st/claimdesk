@@ -574,11 +574,10 @@ function fillGarages() {
   $("#garage").value = state.draft.garage_id;
 }
 
-function renderDocs() {
-  const claimType = state.draft.claim_type;
+function docOptionsMarkup(claimType) {
   const docs = DOCS_BY_TYPE[claimType] || DOCS_BY_TYPE.accident;
   state.draft.documents = state.draft.documents.filter((doc) => docs.includes(doc));
-  $("#doc-list").innerHTML = docs.map((value) => `
+  return docs.map((value) => `
     <label class="doc-option">
       <input type="checkbox" value="${esc(value)}" ${state.draft.documents.includes(value) ? "checked" : ""}>
       <span class="doc-option-text">
@@ -586,6 +585,14 @@ function renderDocs() {
         <small>${esc(docHint(value, claimType))}</small>
       </span>
     </label>`).join("");
+}
+
+function renderDocs() {
+  $("#doc-list").innerHTML = docOptionsMarkup(state.draft.claim_type);
+}
+
+function renderTheftDocs() {
+  $("#theft-doc-list").innerHTML = docOptionsMarkup("theft");
 }
 
 function fillSelect(select, options) {
@@ -654,15 +661,26 @@ function readForm() {
   d.claim_type = $("#claim-type").value;
   d.incident_date = $("#incident-date").value;
   d.description = $("#description").value;
-  d.location = $("#location").value;
-  d.garage_id = $("#garage").value;
-  d.cause = $("#cause").value;
-  d.declarations = {
-    driver_had_valid_licence: $("#decl-licence").checked,
-    alcohol_involved: !$("#decl-alcohol").checked,
-    commercial_use: !$("#decl-commercial").checked,
-  };
-  d.documents = $$("#doc-list input:checked").map((input) => input.value);
+  if (d.claim_type === "theft") {
+    // Theft skips the garage step; keep the placeholder garage and defaults intact.
+    d.cause = "theft";
+    d.declarations = {
+      driver_had_valid_licence: $("#theft-decl-licence").checked,
+      alcohol_involved: !$("#theft-decl-alcohol").checked,
+      commercial_use: !$("#theft-decl-commercial").checked,
+    };
+    d.documents = $$("#theft-doc-list input:checked").map((input) => input.value);
+  } else {
+    d.location = $("#location").value;
+    d.garage_id = $("#garage").value;
+    d.cause = $("#cause").value;
+    d.declarations = {
+      driver_had_valid_licence: $("#decl-licence").checked,
+      alcohol_involved: !$("#decl-alcohol").checked,
+      commercial_use: !$("#decl-commercial").checked,
+    };
+    d.documents = $$("#doc-list input:checked").map((input) => input.value);
+  }
 
   d.estimate = $$("#estimate-rows .estimate-row").map((row) => ({
     item: row.querySelector('[data-field="item"]').value,
@@ -671,13 +689,31 @@ function readForm() {
   }));
 }
 
+function ensureTheftGarage() {
+  const garages = state.garages || [];
+  if (!garages.length) return;
+  if (garages.some((g) => g.garage_id === state.draft.garage_id)) return;
+  const own = garages.find((g) => g.city === state.policy?.city) || garages[0];
+  state.draft.garage_id = own.garage_id;
+  state.draft.location = own.city;
+}
+
 function syncTheftMode() {
   const theft = state.draft.claim_type === "theft";
   $("#theft-note").classList.toggle("hidden", !theft);
+  $("#theft-docs").classList.toggle("hidden", !theft);
+  $("#theft-declarations").classList.toggle("hidden", !theft);
   $("#estimate-rows").classList.toggle("hidden", theft);
   $("#add-line").classList.toggle("hidden", theft);
   $("#estimate-lede").classList.toggle("hidden", theft);
   $("#estimate-title").textContent = theft ? "Your payout" : "What's being repaired?";
+  if (theft) {
+    ensureTheftGarage();
+    renderTheftDocs();
+    $("#theft-decl-licence").checked = !!state.draft.declarations.driver_had_valid_licence;
+    $("#theft-decl-alcohol").checked = !state.draft.declarations.alcohol_involved;
+    $("#theft-decl-commercial").checked = !state.draft.declarations.commercial_use;
+  }
 }
 
 function renderEstimateRows() {
@@ -725,12 +761,16 @@ function renderFileSummary() {
       <div class="summary-line total"><span>Final payout is confirmed after review</span><span></span></div>`;
   }
 
+  const theft = d.claim_type === "theft";
+  const contextBlock = theft ? "" : `
+    <div class="summary-line"><span>Location</span><span>${esc(d.location || "Not chosen")}</span></div>
+    <div class="summary-line"><span>Garage</span><span>${esc(garage ? garage.name : "Not chosen")}</span></div>`;
+
   $("#file-summary").innerHTML = `
     <h4>Before you submit</h4>
     <div class="summary-line"><span>Claim type</span><span>${esc(typeLabel(d.claim_type))}</span></div>
     <div class="summary-line"><span>When</span><span>${esc(dateLong(d.incident_date))}</span></div>
-    <div class="summary-line"><span>Location</span><span>${esc(d.location || "Not chosen")}</span></div>
-    <div class="summary-line"><span>Garage</span><span>${esc(garage ? garage.name : "Not chosen")}</span></div>
+    ${contextBlock}
     <div class="summary-line"><span>Documents shared</span><span>${docCount} of ${requiredDocs.length}</span></div>
     ${moneyBlock}`;
 }
@@ -739,14 +779,16 @@ const STEP_LABELS = ["Your car", "What happened", "Location & garage", "Document
 
 function renderProgress() {
   const current = state.draft.step;
+  const theft = state.draft.claim_type === "theft";
   $("#file-progress").innerHTML = STEP_LABELS.map((label, i) => {
     const n = i + 1;
-    const cls = n < current ? "done" : n === current ? "current" : "";
-    const locked = n > state.maxStep;
+    const skipped = theft && (n === 3 || n === 4);
+    const cls = skipped ? "skipped" : n < current ? "done" : n === current ? "current" : "";
+    const locked = n > state.maxStep || skipped;
     return `
       <li class="${cls}">
         <button type="button" data-step="${n}" ${locked ? "disabled" : ""} aria-current="${n === current ? "step" : "false"}">
-          <span class="dot">${n < current ? "✓" : n}</span>
+          <span class="dot">${n < current && !skipped ? "✓" : n}</span>
           <span class="label">${esc(label)}</span>
         </button>
       </li>`;
@@ -754,6 +796,7 @@ function renderProgress() {
   $$("#file-progress button").forEach((button) => {
     button.addEventListener("click", () => {
       const target = Number(button.dataset.step);
+      if (theft && (target === 3 || target === 4)) return;
       if (target <= state.maxStep) setStep(target, true);
     });
   });
@@ -790,6 +833,7 @@ function showStepError(message) {
 
 function validateStep(n) {
   const d = state.draft;
+  if (d.claim_type === "theft" && (n === 3 || n === 4)) return "";
   if (n === 2) {
     if (!d.claim_type) return "Choose the type of claim.";
     if (!d.incident_date) return "Choose the date the incident happened.";
@@ -800,6 +844,13 @@ function validateStep(n) {
     if (!state.draft.location) return "Choose your location.";
     if (!state.draft.garage_id) return "Choose the garage repairing your car.";
     if (!d.cause) return "Choose what caused the damage.";
+    if (!d.declarations.driver_had_valid_licence ||
+        d.declarations.alcohol_involved ||
+        d.declarations.commercial_use) {
+      return "Please confirm all three declarations. If any of them isn't true, the claim may not be payable.";
+    }
+  }
+  if (n === 5 && d.claim_type === "theft") {
     if (!d.declarations.driver_had_valid_licence ||
         d.declarations.alcohol_involved ||
         d.declarations.commercial_use) {
@@ -821,12 +872,22 @@ function nextStep() {
   const error = validateStep(state.draft.step);
   if (error) { showStepError(error); return; }
   saveDraft();
+  // Theft skips the garage and documents steps: go straight to the payout
+  // screen, which carries the theft documents and declarations.
+  if (state.draft.step === 2 && state.draft.claim_type === "theft") {
+    setStep(5, false);
+    return;
+  }
   if (state.draft.step < 5) setStep(state.draft.step + 1, false);
 }
 
 function previousStep() {
   readForm();
   saveDraft();
+  if (state.draft.claim_type === "theft" && state.draft.step === 5) {
+    setStep(2, false);
+    return;
+  }
   if (state.draft.step > 1) setStep(state.draft.step - 1, false);
 }
 
@@ -1206,9 +1267,42 @@ $("#file-form").addEventListener("change", () => {
 });
 
 $("#claim-type").addEventListener("change", () => {
+  const wasTheft = state.draft.claim_type === "theft";
+  const nextType = $("#claim-type").value;
+  const docsBefore = [...state.draft.documents];
+
+  // Carry declarations across whichever screen currently holds them.
+  if (nextType === "theft") {
+    $("#theft-decl-licence").checked = !!state.draft.declarations.driver_had_valid_licence;
+    $("#theft-decl-alcohol").checked = !state.draft.declarations.alcohol_involved;
+    $("#theft-decl-commercial").checked = !state.draft.declarations.commercial_use;
+  } else if (wasTheft) {
+    $("#decl-licence").checked = $("#theft-decl-licence").checked;
+    $("#decl-alcohol").checked = $("#theft-decl-alcohol").checked;
+    $("#decl-commercial").checked = $("#theft-decl-commercial").checked;
+  }
+
   readForm();
+  if (nextType === "theft") {
+    const allowed = DOCS_BY_TYPE.theft;
+    state.draft.documents = [...new Set([
+      ...docsBefore.filter((doc) => allowed.includes(doc)),
+      ...state.draft.documents.filter((doc) => allowed.includes(doc)),
+    ])];
+  }
   renderDocs();
   saveDraft();
+
+  if (nextType === "theft") {
+    if (state.draft.step >= 3) {
+      setStep(5, false);
+      return;
+    }
+  } else if (wasTheft && state.draft.step === 5) {
+    if (state.draft.cause === "theft") state.draft.cause = "collision";
+    setStep(3, false);
+    return;
+  }
   syncTheftMode();
   renderFileSummary();
 });

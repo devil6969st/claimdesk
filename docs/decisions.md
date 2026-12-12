@@ -223,3 +223,10 @@ Full record: `.plans/name-login-plan.md`. Supersedes D2.4/D2.8/D2.9.
   R4; the customer UI now says compulsorily that the figure is an estimate and
   money is paid only after ops check the FIR, both keys and the vehicle. Shown in
   the filing note, the done screen and the tracking screen.
+- **D7.4 THEFT ROUTES STRAIGHT TO THE PAYOUT SCREEN** — choosing Theft and
+  continuing from step 2 jumps to step 5 instead of walking through garage and
+  documents. The four theft documents and the three declarations move onto that
+  screen; steps 3–4 are shown as skipped. A policy-city garage is stored silently
+  because the API/schema require `garage_id`, and Cause is set to `theft`. Chosen
+  by the user after reporting that theft was not being sent directly to the final
+  screen.

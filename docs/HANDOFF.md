@@ -182,6 +182,11 @@ else. Some decisions are superseded and are labelled as such:
    - Step 4 (D7.2/D1.3): only the documents the claim type requires, each with a
      one-line explanation; theft has no estimate step and stores one `total` line.
    - Step 5: estimate rows (part, part type, amount) — hidden for theft.
+   - **Theft routes around steps 3–4 (D7.4):** continuing from step 2 jumps straight
+     to step 5, which carries the four theft documents, the three declarations, the
+     IDV payout and the verification note. Steps 3–4 show as skipped; cause is set
+     to `theft`; a policy-city garage is stored silently because the API requires a
+     `garage_id`.
 5. **Draft** persists per registration in `localStorage` (`claimdesk.draft.<reg>`)
    and is cleared on submit, on car switch and on customer switch (D2.2/D6.9).
 6. **Confirmation + tracking**: status in plain words, payout estimate, "what happens
@@ -282,7 +287,9 @@ Full columns: `docs/schema.md`.
   active + Swift expired), Rohit (single expired car), unknown-name error, session
   refresh, draft cleared on switch.
 - D7 filing: location-first garages, per-type documents with hints, theft
-  verification copy; verified in browser with no console errors.
+  verification copy; verified in browser with no console errors. Theft skips
+  steps 3–4 and lands on the payout screen carrying its documents and
+  declarations (D7.4); a theft draft resumes there with checks intact.
 
 **Not built yet (do not claim otherwise):**
 
@@ -307,6 +314,11 @@ unedited OpenCode session logs.
   does this correctly.
 - **B1 documents appear in two places:** `engine.REQUIRED_DOCUMENTS` (authority)
   and `DOCS_BY_TYPE` in `customer/app.js` (mirror). Change both together.
+- Theft filing (D7.4) has its own declaration checkboxes (`#theft-decl-*`) on the
+  payout screen; `readForm` switches between those and the step-3 `#decl-*` boxes
+  by claim type. Keep the two in sync when editing filing.
+- For theft, `cause` is forced to `theft` and a policy-city `garage_id` is stored
+  silently (the API requires it even though no repair happens).
 - `zero_dep_addon`, `network` and all booleans are INTEGER 0/1.
 - Timestamps are IST strings with no timezone suffix. Keep that convention.
 - Garage cities are derived from `/api/garages`; a city cannot be selected unless it
