@@ -4,97 +4,103 @@
 
 ## 1. Who I'm building for
 
-**Neha, the policyholder, on the worst day of her month.** Her car is gone or
-dented, she is standing in a car park, and she has one hand free. She does not
-know which documents exist, she does not know what she will be paid, and she
-does not want to fill in a long form on a phone. She wants two things: to be
-told what happens next, and to not be asked for anything twice.
+**Neha, the car owner, on a bad day.** Her car has been stolen or hit, she is
+standing outside with her phone in one hand, and she does not know what happens
+next. She does not know which papers she is supposed to have. She does not know
+what she will be paid. She does not want to fill in a long form in a car park.
+She wants two things: to be told what happens next, and to not be asked for the
+same thing twice.
 
-**The ops person working claim 200 of the day.** They are not reading a case
-study; they are scanning a queue for the claim where someone is waiting on
-them. They need to know, in one glance, whether the engine already decided
-this, whether documents are outstanding, and what they are allowed to do next
-— with a note that will still make sense to an auditor next month.
+**The claims person working through claim number 200 of the day.** They are not
+reading a story; they are scanning a list for the person who is waiting on them
+right now. They need to see at a glance whether the system has already made a
+call on this claim, what papers are still missing, and what they are allowed to
+do next — so that whatever they do still makes sense to their manager a month
+later.
 
 ## 2. My bet
 
-**The filing form should disappear for the claim type that scares people
-most.** For theft, ClaimDesk skips the garage, estimate and documents steps
-entirely and lands the customer on one screen: the payout basis, the four
-documents theft actually needs, and the statement that money is released only
-after we verify the FIR, both keys and the car.
+**For the claim type that scares people most, the form should mostly
+disappear.** When someone says their car was stolen, ClaimDesk skips the
+questions that make no sense (which garage will repair it, what the repair will
+cost) and takes them straight to one screen. That screen shows what the payment
+is based on, the four papers a theft claim actually needs, and one plain
+sentence: the money is released only after we check the police report, both
+keys and the car.
 
-A typical claim form makes a theft claim look like an accident claim with a
-different dropdown. The documents are different, the payout is fixed, there is
-no repair, and the honest answer to "how much will I get" is "we'll tell you
-after we check". Putting all of that on one screen — instead of four — is where
-you'll see the difference: choose Theft in the customer app and press
-Continue.
+A normal claim form treats a theft like an accident with a different dropdown.
+But a stolen car isn't being repaired, the amount isn't a guess, and the honest
+answer to "how much will I get" is "we'll confirm after we check". Putting all
+of that on one screen instead of four is the difference: pick Theft in the
+customer app, press Continue, and you are there.
 
 ## 3. My two screens
 
-**Customer — filing, theft route**
+**Customer — reporting a theft**
 
 ```
 ┌─────────────────────────────────────────────┐
-│  ClaimDesk            Neha ▾  Your car ▾    │
+│  ClaimDesk            Neha ▾   Your car ▾   │
 ├─────────────────────────────────────────────┤
-│  ①──②──────────────③                      │
-│ Your car  What happened          Your payout│
+│  ①──②────────────────────③                │
+│ Your car   What happened        Your payout │
 │                                             │
 │  Your payout                                │
-│  Payout basis (IDV − ₹1,000)     ₹8,49,000  │
-│  Paid only after our team verifies the theft│
+│  Based on the car's value minus ₹1,000      │
+│                              ₹8,49,000      │
+│  Paid only after our team checks the theft  │
 │                                             │
-│  Documents you have                         │
-│   ☑ RC          ☑ Licence                   │
-│   ☑ FIR copy    ☑ Both car keys             │
+│  Papers you have                            │
+│   ☑ Registration paper   ☑ Driving licence  │
+│   ☑ Police report (FIR)  ☑ Both car keys    │
 │                                             │
-│  Before you submit                          │
-│   ☑ The driver had a valid licence          │
-│   ☑ No alcohol or drugs involved            │
-│   ☑ Not used commercially                   │
-│                         [ File this claim ] │
+│  Before you send                           │
+│   ☑ A licensed driver was driving           │
+│   ☑ No alcohol or drugs were involved       │
+│   ☑ The car was not being used for hire     │
+│                        [ Send this claim ]  │
 └─────────────────────────────────────────────┘
 ```
 
-The single most important thing on this screen is the line under the amount:
-the number is an estimate and payment follows verification.
+The most important thing on this screen is the line under the amount: this
+number is an estimate, and payment only comes after the checks.
 
-**Ops — claim detail**
+**Claims team — one claim**
 
 ```
 ┌──────────────────────────────────────────────────────┐
-│ CL-0117  SENIOR_REVIEW  Theft      ₹8,49,000 est.    │
-│ Neha's Hyundai Venue · KA-03-NB-8801 · MP-1013       │
+│ CL-0117  With a senior reviewer  Theft  ₹8,49,000    │
+│ Neha's Hyundai Venue · KA-03-NB-8801 · policy MP-1013│
 ├────────────────────────────┬─────────────────────────┤
-│ Why the engine decided     │ Policy / vehicle        │
-│ R4: theft claims go to a   │ Documents checklist     │
-│ senior reviewer            │ Declaration checks      │
-│                            │  Licence    [Verified▾] │
-│ Declaration checks         │  Alcohol    [Pending ▾] │
-│  Licence    ● Verified     │  Commercial [Issue   ▾] │
-│  Alcohol    ● Pending      │  note: cab sticker…     │
-│  Commercial ● Issue found  │                         │
-│                            │ Audit timeline          │
-│ [Change status…] [Save]    │  Claim filed  · triaged │
+│ Why it went here           │ The car and policy      │
+│ Theft claims always get a  │ Papers we have          │
+│ senior reviewer            │ Statements we checked   │
+│                            │  Licence     [Checked ▾]│
+│ What we checked            │  Alcohol     [Pending ▾]│
+│  Licence     ● Checked     │  For hire    [Problem ▾]│
+│  Alcohol     ● Pending     │  note: taxi sticker…    │
+│  For hire    ● Problem     │                         │
+│                            │ What happened so far    │
+│ [Move this claim on…]      │  Reported · checked     │
 └────────────────────────────┴─────────────────────────┘
 ```
 
-The most important thing is the engine's why-line: ops should never have to
-guess what the automation did or redo it by hand.
+The most important thing is the top-left box: the claims person should never
+have to guess what the system already did, or do it again by hand.
 
 ## 4. My assumptions
 
-1. **"Login" is a demo identity, not authentication.** The brief gives no
-   passwords or accounts, so the customer app asks for a first name and treats
-   the same normalised name as the same customer. Labelled as a demo in the UI;
-   it is not a security boundary.
-2. **Every claim needs a garage, even a stolen car.** The schema and API
-   require `garage_id`, so a theft claim silently stores a garage in the
-   policy's city while showing no garage at all. Nothing is repaired there.
-3. **The three declarations are the customer's statement, verified later by a
-   human.** Triage still uses what the customer declared (the rules are written
-   that way), but ops records Verified / Issue found per statement, and the
-   customer sees that state on tracking. Making triage wait for a human would
-   break "triaged the moment it's filed".
+1. **Asking for a first name is a shortcut for the demo, not real security.**
+   The brief gives no passwords, so the customer app asks for a first name and
+   treats the same name as the same person. It is labelled as a demo in the app.
+   Nobody should treat it as a login.
+
+2. **Even a stolen car is recorded against a garage.** The system's records
+   expect every claim to name a garage, so a theft claim quietly uses one in the
+   customer's city while showing no garage at all. No repair happens there.
+
+3. **The three "before you send" statements are the customer's word, checked
+   by a person afterwards.** The automatic decision has to be made the moment
+   the claim arrives, so it uses what the customer said. A claims person then
+   marks each statement as checked, or as a problem, and the customer sees that
+   on their tracking page.
