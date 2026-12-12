@@ -538,30 +538,15 @@ function blankDraft() {
   };
 }
 
+// Draft caching in localStorage is switched off: every filing starts blank and
+// nothing is persisted between reloads.
 function loadDraft() {
-  const raw = localStorage.getItem(draftKey());
-  const base = blankDraft();
-  if (!raw) return base;
-  try {
-    const parsed = JSON.parse(raw);
-    const estimate = Array.isArray(parsed.estimate) && parsed.estimate.length
-      ? parsed.estimate : base.estimate;
-    return {
-      ...base,
-      ...parsed,
-      declarations: { ...base.declarations, ...(parsed.declarations || {}) },
-      documents: Array.isArray(parsed.documents) ? parsed.documents : [],
-      estimate,
-      step: Math.min(Math.max(Number(parsed.step) || 1, 1), 5),
-    };
-  } catch {
-    return base;
-  }
+  localStorage.removeItem(draftKey());
+  return blankDraft();
 }
 
 function saveDraft() {
-  if (!state.draft) return;
-  localStorage.setItem(draftKey(), JSON.stringify(state.draft));
+  // Intentionally does nothing — drafts are not cached.
 }
 
 function garageCities() {
