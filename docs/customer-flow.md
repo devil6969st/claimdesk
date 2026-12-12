@@ -20,13 +20,17 @@ Technical JSON names stay in the API/database; the UI speaks plain language.
 - Two options: **File a claim** → enters the 5-step cascade below.
   **Track a claim** → the tracking flow (see next section). (D2.4)
 
-### Step 1 — "Find your policy"
-- Customer **types** policy number + vehicle registration number (brief requires both as identification).
-- Instant validation against the policies table; on match, greet: name, car, reg no.
-- Wrong/missing fields → inline error, customer never sees a raw JSON error.
-- **Decision:** typed lookup with validation, not a dropdown of all policies.
-  A real insurer can't list every policy in a dropdown; the brief's Level 1 bar is
-  "does it feel like a real product". (D1.1)
+### Step 1 — "Find your policy"  → now "Your car" (revised, D2.8)
+- Customer **types only the vehicle registration number** — the vehicle has the
+  policy, not the customer (user insight). Reg → policy → claims automatically.
+- Input normalized (case-insensitive, spaces/dashes ignored) so formatting typos
+  don't fail the lookup.
+- On match, greet: name, car, reg no. If a reg ever maps to multiple policy years,
+  show a policy picker (never happens in the seed data; graceful fallback only).
+- **Decision (supersedes D1.1's two-field lookup):** reg-only, everywhere.
+  Rejected: policy number + reg (brief's literal wording) — the reg is on the car
+  itself, one field beats two on a bad day; policy number is kept available but
+  never demanded.
 
 ### Step 2 — "What happened?"
 - Claim type dropdown: Accident / Theft / Flood / Broken glass.
@@ -65,9 +69,9 @@ Technical JSON names stay in the API/database; the UI speaks plain language.
   missing documents (computed per claim type), plus a payout estimate in plain language.
 
 ### Track claim flow (from the entry screen)
-- **Finding the claim:** customer enters policy number + reg number (same
-  identification as filing — one mental model). We list all claims on that
-  policy, newest first; customer picks one. (D2.5)
+- **Finding the claim:** customer enters the vehicle registration number — one
+  field, same identification as filing (D2.8). We list all claims on that
+  vehicle's policy, newest first; customer picks one.
 - **Tracking screen:** current status in plain words + payout estimate at top;
   a fixed-order "what happens next" roadmap of remaining steps; then the event
   history as a vertical timeline (same events table ops reads). (D2.6)
@@ -101,3 +105,7 @@ Technical JSON names stay in the API/database; the UI speaks plain language.
   roadmap, event timeline. Brief explicitly demands "what happens next".
 - D2.7 Missing documents get a prominent panel when DOCS_PENDING — it's the
   customer's main actionable item.
+- D2.8 Identification is the vehicle reg number only, in both File and Track
+  (supersedes D1.1's policy-number+reg entry). Reason: the policy belongs to the
+  vehicle, not the customer — the reg is on the car, one field beats two.
+  Input normalized for typos; multi-policy fallback is a picker, if ever needed.
