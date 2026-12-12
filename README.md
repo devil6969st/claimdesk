@@ -228,6 +228,5 @@ clause references, and drafts the customer message for a human to approve.
 - `docs/architecture.md` — topology, endpoints, directory layout
 - `.plans/` — full decision records for the L2 engine and the name login
 - `PRODUCT_NOTE.md` · `DECISION_LOG.md` — submission artefacts
-- `ai-logs/` — **complete, unedited OpenCode session logs** (JSON = stored data,
-  MD = readable rendering of the same); `tools/export_sessions.py` regenerates
-  them from the local session store
+- `tools/export_sessions.py` — the script that exported the AI session logs
+  (kept out of the repo as a separate upload, per the brief)
