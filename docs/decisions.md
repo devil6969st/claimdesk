@@ -74,6 +74,9 @@ Format: `[phase] decision — alternatives considered — reason (decided by: us
   status was set, and it keeps the record internally consistent.
 - **Decided by:** user ("get the whole thing working; a claim from the user must show
   up in ops").
+- **Superseded in practice by D5.1:** filing now calls the engine in the same
+  transaction, so a new claim carries its triaged status immediately. The
+  MANUAL_REVIEW placeholder remains only as the pre-triage insert value.
 
 ### D4.3 — Backend owns valid status transitions; note mandatory
 - **Chosen:** `PATCH /api/claims/{id}` requires a non-empty note and rejects any
@@ -114,6 +117,8 @@ Format: `[phase] decision — alternatives considered — reason (decided by: us
   synthetic data, so nothing is lost. This is an assumption to state in
   PRODUCT_NOTE.md and the decision log, not a silent deviation.
 - **Decided by:** user (approved agent recommendation).
+- **Superseded for the UI by D6.1:** the customer app identifies a person by name.
+  This decision survives only as the `GET /api/policies?reg_no=` contract lookup.
 
 ### D4.6 — Ops records the settled amount at L1; checklist is read-only on detail
 - **Chosen:** `PATCH /api/claims/{id}` accepts an optional `approved_amount_inr`.

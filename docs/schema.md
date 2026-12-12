@@ -32,7 +32,7 @@ normalised `holder_first_name` (D6.4).
 | --------- | ------- | ------------------------------ |
 | garage_id | TEXT PK | e.g. G-01                      |
 | name      | TEXT    |                                |
-| city      | TEXT    | reg-state→city ordering (D1.2) |
+| city      | TEXT    | filing location filter (D7.1)  |
 | network   | INTEGER | 0/1; cashless flag (M-8, R7)   |
 
 ### claims  (seeded from data/seed_claims.json; new claims from customer app or POST /api/claims)
@@ -106,12 +106,6 @@ normalised `holder_first_name` (D6.4).
 - D3.6 Customer-filed claims continue the CL-XXXX sequence from the DB max;
   judge-supplied claim_ids accepted as-is.
 
-## Not in this phase
-- Level 3 agent (needs PO go-ahead).
-- The deferred ops surfaces DF.2 (outbox visibility); DF.1/DF.3 and the customer
-  L2 panels are next-session work (D5.14/D5.15). The tables and endpoints they
-  need already exist.
-
 ### claim_assessments  (Level 2 maths, one row per claim; D5.2)
 | column   | type    | notes                                                    |
 | -------- | ------- | -------------------------------------------------------- |
@@ -135,3 +129,10 @@ normalised `holder_first_name` (D6.4).
   set AUTO_CLOSED (B5).
 - Reminder counters reset when a claim leaves DOCS_PENDING (D5.11).
 - Customer NCB decisions use `POST /api/claims/{id}/decision` (D5.13).
+
+## Not in this phase
+- Level 3 agent (needs PO go-ahead).
+- Deferred ops surfaces DF.2 (outbox visibility); DF.1/DF.3 and the customer L2
+  panels are next-session work (D5.14/D5.15). The tables and endpoints they need
+  already exist.
+- The filing location (D7.1) is not stored on a claim; only `garage_id` is.

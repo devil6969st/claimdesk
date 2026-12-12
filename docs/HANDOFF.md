@@ -1,218 +1,334 @@
 # HANDOFF — ClaimDesk (ACKO AI-led Buildathon, 12 Dec 2026)
 
-**Read this file first.** It is the entry point for any AI model (or human) taking
-over this project. Everything below is backed by the files in `docs/` — those files,
-not any chat history, are the source of truth.
+**Read this file first, then the docs in §5.** This is the takeover guide for any AI
+model or human joining the project. Everything here is backed by files in the repo;
+those files — not chat history — are the source of truth.
+
+Last updated after commit `fd5bce3` (D7 filing changes). Git history is the record of
+every increment; never squash, rebase or force-push it.
 
 ---
 
 ## 1. How to work with the user (non-negotiable)
 
-- **The user makes every architectural decision.** You never decide, never assume.
-  You ask, analyze, recommend (with trade-offs), and the user chooses. Present
-  options as multiple-choice with a recommended option and the reason.
-- **Do not read files without permission.** Only read what the user asks you to
-  read or what executing an agreed task requires (e.g., code you must edit).
-- **Restate the user's direction in your own words before acting**; let them
-  correct discrepancies.
-- **Explain every tool/concept in plain terms** and why it's relevant here.
-- **Go iteratively:** minimum working increment → user confirms → commit → next.
-  Every working increment is committed to git with a descriptive message.
-- **Never squash, rebase, or force-push** — the judges read the commit history.
-- **This repo is public**: no secrets in code. (The ACKO LLM key lives in an
-  environment variable, never in the repo.)
+- **The user makes every architectural decision.** Never decide or assume silently.
+  Ask, analyse, recommend with trade-offs, and let the user choose. Offer multiple
+  choice with a recommended option and the reason.
+- **Do not read files without permission.** Read only what the user asks for or what
+  an agreed task strictly requires (e.g. code you are about to edit).
+- **Restate the user's direction in your own words before acting** so they can correct
+  a misunderstanding early.
+- **Explain tools and concepts in plain terms** and say why they matter here.
+- **Work in minimum working increments:** implement → verify → user confirms → commit
+  → next. Every working increment gets a descriptive commit.
+- **Changing a previous decision requires a new decision record.** Add a superseding
+  line/entry to the relevant doc. Never silently rewrite history.
+- **This repo is public:** no secrets in code. The ACKO LLM key is an environment
+  variable and must never be committed.
+- **Budget:** $20 of LLM credit for the whole day (OpenCode plus any app LLM calls in
+  Level 3).
 
 ## 2. What the project is
 
-ClaimDesk: a car-insurance claims product with **three separately running parts**:
+ClaimDesk is a car-insurance claims product with **three separately running parts**:
 
-| Part          | Port | Stack                              |
-| ------------- | ---- | ---------------------------------- |
-| Customer app  | 3000 | plain HTML/CSS/JS (`python -m http.server`) |
-| Ops app       | 3001 | plain HTML/CSS/JS (`python -m http.server`) |
-| Backend API   | 8000 | FastAPI + SQLite (`uvicorn`)      |
+| Part         | Port | Stack                                        |
+| ------------ | ---- | -------------------------------------------- |
+| Customer app | 3000 | plain HTML/CSS/JS (`python -m http.server`)  |
+| Ops app      | 3001 | plain HTML/CSS/JS (`python -m http.server`)  |
+| Backend API  | 8000 | FastAPI + SQLite (`uvicorn`)                 |
 
-Both frontends fetch the backend at `http://localhost:8000`; only the backend
-touches the database (`backend/claimdesk.db`). CORS is enabled for exactly the
-two frontend origins.
+Both frontends call the backend at `http://localhost:8000`; only the backend touches
+the database (`backend/claimdesk.db`). CORS is enabled for exactly the two frontend
+origins.
 
-The brief has 3 levels: **L1 ship the app (50%)**, **L2 automate triage/payout/
-notifications/SLA (30%)**, **L3 an AI agent (20%)**. L2 must be plain code, no LLM.
-Level 1 is built end-to-end (backend claim API + both UIs). Level 2's engine,
-outbox, SLA job and decision endpoint are built and pass 7/7 practice claims;
-the L2 UI panels are next.
-Full brief: `S:\ACKO\ACKO buildathon\1-Problem-Statement.pdf`
-and `2-Rules-and-API-Contract.pdf` (ask user permission to read; the rules text
-is also summarized across docs). API contract (mandatory for L2 scoring):
-`POST /api/admin/reset`, `POST /api/claims`, `POST /api/admin/run-sla` —
-exact field names in the PDF Part C and in `backend/data/practice_expected.json`.
+The brief has three levels:
 
-## 3. Repo layout
+- **L1 (50%)** — ship the app: customer filing + tracking, ops queue + detail, shared
+  API and DB. **Built and verified.**
+- **L2 (30%)** — automate triage, payout, notifications and SLA with **plain
+  deterministic code, no LLM**. **API/engine built and verified 7/7 practice claims;
+  some UI surfaces are still missing (see §9).**
+- **L3 (20%)** — an AI agent. **Not started; requires the PO's go-ahead. Do not start
+  it without one.**
+
+Brief PDFs live in `S:\ACKO\ACKO buildathon\`:
+`1-Problem-Statement.pdf` and `2-Rules-and-API-Contract.pdf`. Ask the user before
+reading them. The mandatory contract endpoints are `POST /api/admin/reset`,
+`POST /api/claims` and `POST /api/admin/run-sla`; exact field names are in the PDF
+and in `backend/data/practice_expected.json`.
+
+## 3. Run it and verify it
+
+Windows, from `S:\ACKO\claimdesk`:
+
+```bat
+pip install fastapi uvicorn
+start-all.bat
+```
+
+- Customer: http://localhost:3000
+- Ops: http://localhost:3001
+- API health: http://localhost:8000/api/health
+
+Smoke checks after any backend change:
+
+```powershell
+# reset to exact seed data
+Invoke-RestMethod -Method Post http://localhost:8000/api/admin/reset -ContentType application/json -Body '{}'
+
+# acceptance script — must print PRACTICE: 7/7 claims match
+$env:PYTHONIOENCODING="utf-8"
+cd backend\data
+python check_practice.py http://localhost:8000
+```
+
+Expected reset counts: **14 policies, 11 garages, 13 claims, 36 claim_lines,
+39 claim_documents, 0 claim_flags, 26 claim_events, 0 claim_assessments,
+0 notifications**.
+
+To restart only the backend, kill the listener on 8000 (do **not** use `$pid`, it is
+read-only in PowerShell):
+
+```powershell
+$c = Get-NetTCPConnection -LocalPort 8000 -State Listen | Select-Object -First 1
+Stop-Process -Id $c.OwningProcess -Force
+cd backend; python -m uvicorn main:app --port 8000
+```
+
+Python 3.14 with fastapi and uvicorn is already installed on this machine.
+
+## 4. Repo layout — where everything lives
 
 ```
 claimdesk/
 ├── backend/
-│   ├── main.py            # FastAPI app: /api/health, /api/admin/reset
-│   ├── db.py              # schema D3.1-D3.6, seeding, reset (docstrings explain)
-│   ├── claimdesk.db       # SQLite (gitignored, generated)
-│   └── data/              # vendored kit: policies, garages, seed_claims,
-│                          # practice_claims, practice_expected, check_practice.py
-├── customer/              # full customer app (plate entry, dashboard, filing, tracking)
-├── ops/                   # full ops app (queue, filters, claim detail, status actions)
-├── docs/                  # ← THE SOURCE OF TRUTH (see §4)
-├── start-all.bat          # starts all three servers
-└── README.md
+│   ├── main.py            # FastAPI app: all HTTP routes, validation, error mapping
+│   ├── db.py              # schema, seeding/reset, all SQL reads/writes
+│   ├── engine.py          # L2 deterministic rules: payout, flags, R1–R8, SLA
+│   ├── claimdesk.db       # SQLite (gitignored, generated on first run)
+│   └── data/              # vendored kit JSON + check_practice.py acceptance script
+│       ├── policies.json  # 14 policies (12 kit + MP-1013/MP-1014 added in D6.7)
+│       ├── garages.json   # 11 garages across 10 cities
+│       ├── seed_claims.json        # 13 pre-triaged fixture claims
+│       ├── practice_claims.json    # 7 judge practice claims
+│       ├── practice_expected.json  # expected triage output per practice claim
+│       └── check_practice.py       # posts each PC, compares to expected, prints n/7
+├── customer/              # index.html + app.js + style.css (single-page cascade)
+├── ops/                   # index.html + app.js + style.css (queue + detail)
+├── docs/                  # ← source of truth (index in §5)
+├── .plans/                # full decision records for L2 and the D6 login change
+├── start-all.bat          # starts all three servers in separate Windows consoles
+└── README.md              # 3-command run, ports, demo logins
 ```
 
-Run: `start-all.bat` (or `cd backend && python -m uvicorn main:app --port 8000`,
-plus `python -m http.server 3000` / `3001` in customer/ and ops/).
-Python 3.14 with fastapi + uvicorn already installed on this machine.
+**Frontend shape:** no framework, no build step (D0.2). Each app is one `index.html`
+with `<section class="screen">` blocks shown one at a time by `showScreen(name)` in
+`app.js`. Customer screens: `screen-entry`, `screen-dashboard`, `screen-file`,
+`screen-done`, `screen-track`. State lives in the module-level `state` object; the
+filing draft and the session live in `localStorage`.
 
-## 4. Docs index — read in this order
+## 5. Docs index — read in this order
 
-| File                       | What it holds                                        |
-| -------------------------- | ---------------------------------------------------- |
-| `docs/decisions.md`        | All decisions D0.x–D5.x with reasons                 |
-| `docs/customer-flow.md`   | Customer app model: D1.x, D2.x (entry, cascade, tracking) |
-| `docs/ops-flow.md`        | Ops app model: O1.x (queue), O2.x (detail), deferred DF.1–DF.3 |
-| `docs/schema.md`           | Full database schema (now 9 tables), decisions D3.x and L2 additions |
-| `docs/architecture.md`    | Topology, ports, directory layout, endpoint list     |
-| `.plans/l2-engine-plan.md` | Full L2 decision record: rules, rejected options, build plan |
-| `.plans/name-login-plan.md` | D6 login + car selector record: options, API shape, build plan |
+| File | What it holds |
+| ---- | ------------- |
+| `docs/HANDOFF.md` | This file: working agreement, current state, invariants |
+| `docs/decisions.md` | Decision log D0.x, D4.x, D5.x, D6.x, D7.x with reasons |
+| `docs/customer-flow.md` | Customer app model, D1.x/D2.x and the D6/D7 changes |
+| `docs/ops-flow.md` | Ops app model O1.x/O2.x, deferred DF.1–DF.3 |
+| `docs/schema.md` | All 9 tables, D3.x decisions, L2 additions |
+| `docs/architecture.md` | Topology, ports, directory layout, endpoint list |
+| `.plans/l2-engine-plan.md` | Full L2 record: rules, rejected options, build plan |
+| `.plans/name-login-plan.md` | D6 record: options, API shape, build plan |
+| `README.md` | Run commands, status checklist, demo names |
 
-Every decision ID (D0.1 … D3.6, O1.x, DF.x) records what was chosen, the
-alternatives rejected, and why. **Do not contradict them without the user's
-explicit new decision** — if the user changes course, add a superseding decision
-line to the relevant doc, never silently edit history.
+**Do not contradict a recorded decision without the user's explicit new decision.**
+Add a superseding entry to the relevant doc; never edit the old one into something
+else. Some decisions are superseded and are labelled as such:
 
-## 5. Decisions in one paragraph each
+- D2.4 (File/Track entry), D2.8/D2.9 (plate-first entry) → superseded by **D6.1**.
+- D1.2 (reg-state → city garage ordering) → superseded by **D7.1**.
+- D4.2 (MANUAL_REVIEW placeholder) → replaced in practice by L2 triage, which runs
+  in the same filing transaction (D5.1).
+- D4.5 (reg-only identification) → historical; the customer UI now identifies a
+  person by name (D6.1). `GET /api/policies?reg_no=` remains for the contract.
 
-**Customer app:** one HTML file, cascade of screens shown one at a time
-(D2.0/D2.1). Entry = type your **first name** (demo login, no password; D6.1/D6.2)
-→ `GET /api/customers?name=` returns every policy and claim → a "Your car"
-dropdown in the header switches between cars (D6.5/D6.6) → dashboard: car+policy
-summary, Active/Finished claims tabs (finished shows paid / not paid / yet to pay,
-D2.10), compact in-progress cards (stage progress bar, click → full tracking
-screen), File-a-claim button. Expired policy blocks filing with plain-words reason
-(D2.11) but stays selectable for tracking (D6.8). Filing = 5 steps (car context →
-what happened → car/garage + declarations + 6-option cause → documents →
-estimate), progress bar, localStorage draft cleared on submit and on switching car
-or customer (D2.2/D2.3/D6.9). Theft hides the estimate step (D1.3); garage
-dropdown ordered by reg-state→city mapping
-(KA→Bengaluru, MH→Pune, TS→Hyderabad, TN→Chennai, DL→Delhi, WB→Kolkata,
-RJ→Jaipur, GJ→Ahmedabad, KL→Kochi; D1.2). Tracking screen = plain-words status +
-payout estimate, "what happens next" roadmap, event timeline, prominent
-"we still need from you" panel when docs missing (D2.6/D2.7).
+## 6. Product behaviour (current, as built)
 
-**Ops app:** dense table queue (O1.1). Primary axis = ownership: waiting-on-ops
-(MANUAL_REVIEW, SENIOR_REVIEW, REJECT_RECOMMENDED) vs waiting-on-customer
-(DOCS_PENDING, CUSTOMER_CONFIRMATION_PENDING) vs no-action. Default view =
-waiting on ops (O1.3); sort oldest first (O1.4); filters: ownership + status +
-type + flags + search (O1.5). Claim detail: header + two-column body (O2.1),
-engine summary line + expandable per-line maths (O2.2), guided status dropdown
-(valid transitions only) + required note, every change an audit event (O2.3),
-REJECT_RECOMMENDED gets explicit Confirm-rejection / Override buttons (O2.4).
-Deferred to L2 phase: SLA breach UI, outbox visibility, NCB advisory treatment
-(DF.1–DF.3).
+### Customer app
 
-**Database:** 7 tables — policies (vehicle flat, reg_no unique lookup key),
-garages, claims (declarations flattened to columns; stored status, payout,
-SLA counters, triage_reason), claim_lines, claim_documents, claim_flags,
-claim_events (one table serves customer timeline AND ops audit trail). Computed
-results stored at triage time. Customer-filed claims continue the CL-XXXX
-sequence from the DB max; judge-supplied claim_ids accepted as-is (D3.6).
+1. **Demo login by first name** (D6.1/D6.2): no password, no token, labelled "Demo
+   login — no password". `GET /api/customers?name=` returns the customer, today's
+   date, every policy (`{policy, active}`, active first then policy number) and every
+   claim in one payload; unknown name → 404 with "No policies found for that name."
+   Name matching ignores case and extra spaces (D6.4). Two different people with the
+   same first name merge — a documented demo limitation.
+2. **"Your car" dropdown** in the header (D6.5) lists every policy as
+   `make_model · REG · policy_no`, appending "· policy ended" when expired. The
+   selected car drives the dashboard below it; there is no portfolio card screen.
+   Expired cars stay selectable for tracking, but the File button is blocked with a
+   plain-words reason (D2.11/D6.8).
+3. **Dashboard**: car + policy summary, Active/Finished tabs (finished shows paid /
+   not paid / yet to pay), compact claim cards with a stage bar. Clicking a card opens
+   tracking. "File a new claim" starts the cascade.
+4. **Filing cascade — 5 steps** (D2.0–D2.3):
+   - Step 1 confirms the known car/policy context.
+   - Step 2: claim type (accident/theft/flood/glass), incident date (not future),
+     free-text description.
+   - Step 3 (D7.1): **location dropdown first** (cities derived from `GET
+     /api/garages`), then a garage dropdown containing **only garages in that city**;
+     changing city rebuilds it. Three declarations and a 6-option cause live here.
+     The old reg-state → city mapping and sort are gone.
+   - Step 4 (D7.2/D1.3): only the documents the claim type requires, each with a
+     one-line explanation; theft has no estimate step and stores one `total` line.
+   - Step 5: estimate rows (part, part type, amount) — hidden for theft.
+5. **Draft** persists per registration in `localStorage` (`claimdesk.draft.<reg>`)
+   and is cleared on submit, on car switch and on customer switch (D2.2/D6.9).
+6. **Confirmation + tracking**: status in plain words, payout estimate, "what happens
+   next" roadmap, event timeline, and a prominent missing-documents panel. Theft
+   claims additionally state **compulsorily** that the figure is an estimate and
+   money is paid only after ops verify the FIR, both keys and the vehicle (D7.3);
+   documented theft is triaged to `SENIOR_REVIEW` (R4).
 
-## 6. Current state (Level 1 + L2 API + name login, 2026-12-12)
+Session keys: `claimdesk.name`, `claimdesk.policy_no`. A stale pre-D6
+`claimdesk.plate` key may linger in old browsers and is ignored.
 
-**Working and verified:**
-- All three servers run on their ports.
-- Schema + seeding from vendored kit JSON (14 policies — 12 kit + 2 added for the
-  login demo, 11 garages, 13 claims, 36 lines, 39 docs, 26 events).
-- `POST /api/admin/reset` restores exact seed data. ✔ verified
-- Data survives a server restart (no reseed on non-empty DB). ✔ verified again
-  after filing a new claim.
-- Full Level 1 claim API (D4.1): policy-by-plate, garages, claim list scoped or
-  not, detail with children, filing, ops status change with audit.
-- **Level 2 engine built** (`backend/engine.py`, D5.1): payout maths, B2 flags,
-  R1–R8 triage, triage_reason, notification outbox, `POST /api/admin/run-sla`
-  (S1–S3), customer decision endpoint, assessment JSON. ✔
-  `python backend/data/check_practice.py http://localhost:8000` → **7/7 PASS**.
-  SLA verified: 12-12 18:00 gives CL-0111 REMINDER_SENT, CL-0113 AUTO_CLOSED,
-  CL-0115 SLA_BREACH; a second run at the same moment is empty (D5.9); +72h
-  reminds again; +15d closes CL-0114. Decision verified accept→APPROVED and
-  decline→AUTO_CLOSED; settle inherits the estimate (PC-1 → ₹6,750).
-- A customer-filed claim now gets its triaged status (no more MANUAL_REVIEW
-  placeholder) and appears in the ops queue; `PATCH` still enforces the
-  transition map (D4.3) and requires a note.
-- `GET /api/claims/{id}` also returns `assessment` (the stored maths) and
-  `notifications`; `missing_documents` now matches the engine's R3.
-- `PATCH` accepts `approved_amount_inr`, required on SETTLED only when the claim
-  was never assessed (seed claims) (D4.6).
-- **Customer UI** per docs/customer-flow.md, now with the D6 login: name-only
-  demo login → `GET /api/customers?name=` → "Your car" dropdown of every policy
-  → the existing dashboard/filing cascade/tracking per selected car. ✔ browser
-  verified: `neha` shows Baleno + Venue; Venue starts with no claims; Priyanka
-  shows Creta (active) and Swift (expired, filing blocked); Rohit's single
-  expired car is preselected; unknown name gives a plain error; refresh keeps the
-  session; switching customer mid-draft clears the draft; a claim filed on the
-  new Venue (CL-0117) came back FAST_TRACK_APPROVED ₹11,000 and appeared in ops.
-- **D7 UI changes** (same day): filing step 3 now asks **location first** and
-  lists only garages in that city (reg-based sort removed, D7.1); step 4 shows
-  **only the documents the claim type requires**, each with a one-line reason and
-  a contextual "who was driving" licence hint (D7.2); theft claims show a
-  compulsory "verified by ops before any payout / amount is an estimate" note on
-  the theft step, the confirmation screen and tracking, and land in
-  SENIOR_REVIEW (D7.3). ✔ verified: Bengaluru→2 garages, Mumbai→Andheri only,
-  Pune→Baner; accident shows 4 docs, theft shows RC/licence/FIR/both keys; theft
-  submit → CL-0117 SENIOR_REVIEW with both verification panels; accident with one
-  doc → DOCS_PENDING with per-document hints; no console errors.
-- **Ops UI built** per docs/ops-flow.md: queue, filters, detail, guided status
-  actions, audit trail. ✔ verified end-to-end (15 claims after the two new
-  customer claims; queue unaffected by the login change).
+### Ops app
 
-**Not built yet (next session):**
-- Ops L2 surfaces: O2.2 maths panel, DF.1 SLA badge/filter, DF.3 NCB panel
-  (D5.14). The data is all in the detail response already.
-- Customer L2 surfaces: full new-status treatment + NCB advisory panel with
-  accept/decline buttons (D5.15).
-- DF.2 outbox visibility (deferred by decision).
-- Level 3 agent (requires PO go-ahead; not started — do not start).
+Dense queue table (O1.1), defaulting to **waiting on ops**, oldest first, with
+ownership/status/type/flags/search filters (O1.2–O1.5). Detail = header + two-column
+body (O2.1): documents checklist, estimate table, guided status change with a
+required note, policy/vehicle context, and the audit timeline (O2.3). Status changes
+are validated by the backend, not just the UI. The UI is built and verified, but the
+L2-specific panels are not (see §9).
 
-## 7. What comes next (in order)
+### Backend and Level 2 engine
 
-1. **UI pass for L2** (D5.14/D5.15): ops maths + SLA badge/filter + NCB panel;
-   customer status copy/roadmap, payout from `estimated_payable_inr`, NCB
-   advisory panel wired to `POST /api/claims/{id}/decision`.
-2. Level 3 (only after PO go-ahead).
-3. **README** 3-command run + architecture diagram + API docs — still skeletal.
-Also outstanding for submission: `PRODUCT_NOTE.md` (deadline 11:30), the public
-repo push (never squash/rebase/force-push), the decision log, and the exported,
+`POST /api/claims` validates the contract shape, inserts the claim and calls
+`engine.triage()` **in the same transaction** (D5.1/D5.2). The response and the
+stored row carry status, flags, `estimated_payable_inr`, `triage_reason`,
+`missing_documents` and notification templates. Seed claims are pre-triaged fixtures
+and are never reassessed (D5.3).
+
+Engine rules, in order: **R1** policy inactive on incident date → REJECT_RECOMMENDED;
+**R2** M-6 exclusion (alcohol, no valid licence, commercial use, mechanical
+breakdown) → REJECT_RECOMMENDED; **R3** missing B1 docs → DOCS_PENDING; **R4** theft,
+total loss or high value → SENIOR_REVIEW; **R5** duplicate suspected → MANUAL_REVIEW;
+**R6** NCB at stake → CUSTOMER_CONFIRMATION_PENDING; **R7** payout ≤ ₹25,000 at a
+network garage → FAST_TRACK_APPROVED; **R8** otherwise MANUAL_REVIEW. Payout maths
+lives in `claim_assessments` JSON (per-line depreciation, deductible, IDV cap, zero-dep
+reason, NCB stake). Full detail and rejected alternatives: `.plans/l2-engine-plan.md`.
+
+SLA job (`POST /api/admin/run-sla` with a `now`): S1 reminder after 48h in
+DOCS_PENDING, S2 auto-close after 15 days, S3 breach alert to ops after 48h in
+review; each action is idempotent per status episode. Notification outbox rows are
+written but nothing is actually sent.
+
+## 7. API surface (all in `backend/main.py`)
+
+| Method | Path | Purpose |
+| ------ | ---- | ------- |
+| GET | `/api/health` | liveness + row counts |
+| POST | `/api/admin/reset` | restore exact seed data (contract) |
+| GET | `/api/policies?reg_no=` | plate → policy + `active` today (contract; UI no longer uses it) |
+| GET | `/api/customers?name=` | demo login: customer + all policies + all claims (D6.6) |
+| GET | `/api/garages` | filing dropdown (city, network flag) |
+| GET | `/api/claims` | all claims, newest first (ops queue) |
+| GET | `/api/claims?reg_no=` | one vehicle's claims (API; UI groups the portfolio payload) |
+| GET | `/api/claims/{claim_id}` | claim + policy + garage + lines + docs + flags + events + `next_statuses` + `assessment` + `notifications` |
+| POST | `/api/claims` | file a claim (contract shape, `claim_id` optional, triaged on insert) |
+| POST | `/api/admin/run-sla` | SLA job at a supplied `now` |
+| POST | `/api/claims/{claim_id}/decision` | customer accepts/declines NCB trade-off (D5.13) |
+| PATCH | `/api/claims/{claim_id}` | ops status change + required note + audit event (D4.3); optional `approved_amount_inr` (D4.6) |
+
+Status transition map enforced by `PATCH` (D4.3): MANUAL_REVIEW →
+APPROVED/REJECTED; SENIOR_REVIEW → APPROVED/REJECTED/MANUAL_REVIEW;
+REJECT_RECOMMENDED → REJECTED (confirm)/MANUAL_REVIEW (override); DOCS_PENDING →
+MANUAL_REVIEW; CUSTOMER_CONFIRMATION_PENDING → APPROVED/AUTO_CLOSED;
+FAST_TRACK_APPROVED → SETTLED; APPROVED → SETTLED; SETTLED/REJECTED/AUTO_CLOSED
+terminal.
+
+## 8. Database in one screen
+
+SQLite, single file `backend/claimdesk.db`, field names mirror the contract JSON.
+**9 tables:** `policies`, `garages`, `claims`, `claim_lines`, `claim_documents`,
+`claim_flags`, `claim_events`, `claim_assessments`, `notifications`.
+
+- `policies` holds the vehicle flat (one car per policy) and `reg_no` is unique.
+  There is **no customers table**: a person is every policy with the same normalised
+  `holder_first_name` (D6.4/D6.7).
+- `claims` flattens the three declarations to INTEGER 0/1 columns and stores the
+  triage result (status, `estimated_payable_inr`, `triage_reason`, SLA counters).
+  It has **no location column** — the filing location is UI-only and is not sent to
+  the API.
+- `claim_events` serves both the customer timeline and the ops audit trail (D3.3).
+- `claim_assessments` (one JSON payload per claim) and `notifications` (outbox) are
+  the L2 additions (D5.2/D5.10).
+- Customer-filed ids continue CL-XXXX from the DB max; judge-supplied ids are
+  accepted as-is (D3.6).
+
+Full columns: `docs/schema.md`.
+
+## 9. Current state and what is not built
+
+**Working and verified (browser + API):**
+
+- Three servers; reset restores exact seed; data survives restart.
+- Full L1 claim API and both UIs end-to-end (file → ops queue → status change →
+  customer tracking).
+- L2 engine: `check_practice.py` → **7/7**; SLA idempotency and transitions tested;
+  settle inherits the engine estimate; NCB decision endpoint verified.
+- Customer name login + car dropdown (D6): Neha (Baleno + Venue), Priyanka (Creta
+  active + Swift expired), Rohit (single expired car), unknown-name error, session
+  refresh, draft cleared on switch.
+- D7 filing: location-first garages, per-type documents with hints, theft
+  verification copy; verified in browser with no console errors.
+
+**Not built yet (do not claim otherwise):**
+
+- Ops L2 surfaces: O2.2 per-line maths panel, DF.1 SLA badge/filter, DF.3 NCB panel
+  (D5.14). The API already returns `assessment` and the SLA data.
+- Customer L2 surfaces: full new-status treatment and the NCB advisory panel with
+  accept/decline wired to `POST /api/claims/{id}/decision` (D5.15).
+- DF.2 outbox visibility in ops (deferred by decision).
+- Level 3 agent (needs PO go-ahead; not started).
+
+**Submission/admin items still outstanding:** `PRODUCT_NOTE.md` (deadline 11:30),
+the public repo push (never squash/rebase/force-push), the decision log export, and
 unedited OpenCode session logs.
 
-## 8. Gotchas
+## 10. Gotchas and invariants
 
-- Windows machine (paths, .bat). PowerShell quoting mangles inline Python —
-  write a temp .py file under `C:\Users\shank\AppData\Local\Temp\opencode\` and
-  run it instead.
-- The SQLite `claims.estimated_payable_inr` / `triage_reason` / `claim_flags`
-  are NULL/empty on seed claims — that's correct and deliberate (D5.3). Only
-  newly filed claims are assessed.
-- The engine receives same-policy history only; callers must filter by policy
-  before calling `engine.triage` (db.create_claim does).
-- `zero_dep_addon` / `network` / booleans are stored as INTEGER 0/1.
-- Timestamps are IST strings with no timezone suffix — keep that convention.
-- The judges' hidden claims differ from practice claims; nothing may be
-  hard-coded to pass practice cases.
-- The customer login is **not authentication** (D6.2): `GET /api/customers?name=`
-  returns everything for a first name. Two different people with the same first
-  name would merge (D6.4) — acceptable for the demo, documented in the plan.
-- The customer app keys the session on `claimdesk.name` and
-  `claimdesk.policy_no`; a stale plate key (`claimdesk.plate`) may linger in
-  browsers from before D6 and is simply ignored.
-- `GET /api/policies?reg_no=` still works and is used by tests/`check_practice`
-  flows; don't delete it just because the UI stopped using it.
-- The customer's document list (`DOCS_BY_TYPE` in `customer/app.js`) mirrors
-  `engine.REQUIRED_DOCUMENTS` (B1). If B1 changes, update both.
-- Garage cities are derived from `/api/garages`; a city with no garage cannot be
-  selected, so every location always has at least one garage.
-- Budget: $20 LLM credit total for the day (OpenCode + any app LLM calls in L3).
+- **Windows/PowerShell:** use temp `.py` files under
+  `C:\Users\shank\AppData\Local\Temp\opencode\` instead of inline Python with quotes.
+- **Seed claims have NULL** `estimated_payable_inr`/`triage_reason` and no flags —
+  correct and deliberate (D5.3). Only newly filed claims are assessed.
+- **Filter history by policy** before calling `engine.triage`; `db.create_claim`
+  does this correctly.
+- **B1 documents appear in two places:** `engine.REQUIRED_DOCUMENTS` (authority)
+  and `DOCS_BY_TYPE` in `customer/app.js` (mirror). Change both together.
+- `zero_dep_addon`, `network` and all booleans are INTEGER 0/1.
+- Timestamps are IST strings with no timezone suffix. Keep that convention.
+- Garage cities are derived from `/api/garages`; a city cannot be selected unless it
+  has a garage, so step 3 always has a valid choice.
+- The name login is **not authentication** (D6.2). Any first name exposes that
+  person's policies. Demo only.
+- `GET /api/policies?reg_no=` is still part of the contract — keep it working even
+  though the UI stopped using it.
+- Judges' hidden claims differ from the practice claims. Never hard-code anything to
+  pass practice cases.
+- Browser tools (OpenCode): refs expire after a document change — re-snapshot after
+  filling; if a click fails with `DOM.getNodeForLocation`, use
+  `document.querySelector(sel).click()` via `evaluate`.
+
+## 11. Commit map (recent)
+
+| Commit | What |
+| ------ | ---- |
+| `fd5bce3` | D7: location-led garages, per-type documents, theft verification |
+| `9763a1f` | D6: name login + car dropdown, portfolio endpoint, 14 policies |
+| `d14a21f` | L1 ship + L2 engine/API/outbox/SLA |
+| `eada7d8` | Schema D3.x + seeding |
+| `13cd470` | Previous HANDOFF |
+
+`docs/.obsidian/` is intentionally uncommitted (local vault config).

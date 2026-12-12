@@ -118,6 +118,8 @@ app then shows every policy she holds:
 - D1.1 Typed policy lookup over dropdown — realism; brief requires number + reg.
 - D1.2 Garage ordering from reg-plate state code → city mapping — user's call;
   first results from the customer's city, rest in any order.
+  **Superseded by D7.1** (customer picks the city explicitly; only that city's
+  garages are shown).
 - D1.3 Hide estimate for theft — fixed payout rule; internal `total` line keeps API shape.
 - D1.4 Six causes including mechanical failure — honest UI; exclusion M-6 must be reachable.
 - D1.5 Declarations merged into garage step — one screen fewer, less context-switching.
@@ -134,6 +136,8 @@ app then shows every policy she holds:
 - D2.3 Clickable progress bar: past steps jump back, future steps locked.
 - D2.4 Entry screen with two choices — File a claim / Track a claim — before the
   cascade starts. The brief requires both flows in the customer app.
+  **Superseded by D6.1/D6.5:** name login lands on the dashboard; filing starts
+  from "File a new claim" and tracking from a claim card.
 - D2.5 Tracking identifies the customer by policy number + reg, lists their claims,
   newest first — people lose claim IDs, not policy numbers; multi-claim customers
   (MP-1008 has 2) see everything at once.
@@ -145,11 +149,14 @@ app then shows every policy she holds:
   (supersedes D1.1's policy-number+reg entry). Reason: the policy belongs to the
   vehicle, not the customer — the reg is on the car, one field beats two.
   Input normalized for typos; multi-policy fallback is a picker, if ever needed.
+  **Superseded by D6.1** (identification is by holder first name).
 - D2.9 The plate comes first (step 0), before any File/Track choice. After
   validation the customer lands on **one dashboard**: car + policy summary,
   in-progress claims as compact cards (stage progress bar, plain-words stage,
   minimal info; click for the full tracking screen), and a File-a-claim button.
   No abstract menu — the customer sees their actual situation and acts on it.
+  **Superseded by D6.1/D6.5:** the dashboard is reached after name login and is
+  scoped by the header car dropdown; there is no plate step.
 - D2.10 The dashboard's claim list has two tabs: **Active** (pending/in review)
   and **Finished** (settled/rejected/auto-closed), finished entries showing
   paid / not paid / yet-to-pay state.

@@ -24,7 +24,10 @@ start-all.bat
 
 ## Docs
 
+- `docs/HANDOFF.md` — **start here**: takeover guide, current state, invariants
 - `docs/decisions.md` — every architectural decision and why (source of truth)
+- `docs/customer-flow.md` / `docs/ops-flow.md` — the two product flows
+- `docs/schema.md` — all 9 tables
 - `docs/architecture.md` — topology, ports, directory layout
 - `.plans/` — full decision records for the L2 engine and the D6 login/car selector
 
@@ -39,6 +42,8 @@ start-all.bat
       `run-sla` job, customer NCB decision endpoint — `check_practice.py` 7/7
 - [x] Customer login: name-only demo login → all policies/claims in one call →
       "Your car" dropdown → per-car dashboard (D6.x)
+- [x] Filing polish: location-first garages, per-claim-type documents with hints,
+      compulsory ops verification on theft claims (D7.x)
 - [ ] Level 2 UI: ops maths/SLA/NCB panels and customer L2 status treatment
 - [ ] Level 3: agent
 

@@ -3,6 +3,10 @@
 Source of truth for the ops app. Requirements extracted from the problem statement
 (brief 3.2 + Level 2 playbook obligations that land on ops).
 
+**Build status (2026-12-12):** the queue, filters, detail, guided status actions and
+audit trail are built and verified. DF.1–DF.3 (L2-specific panels) are still open;
+the API already returns the data they need.
+
 ## Requirements (from the brief)
 1. **Claims queue:** every claim, with filters and sorting an ops person needs.
 2. **Claim detail:** policy, vehicle, documents, estimate, history — plus ops can
@@ -50,6 +54,6 @@ Not in scope: login/roles, analytics dashboard, file uploads.
 
 ## Explicitly deferred — decide before/at Level 2, not needed for minimum working ops app
 - **DF.1 SLA breach surfacing** in the ops UI (queue badge/filter vs dedicated panel).
-  The SLA job itself is Level 2; the UI treatment can wait.
+  The SLA job itself is built (D5.x); only the UI treatment is open.
 - **DF.2 Notification outbox visibility** in the ops UI (per-claim section vs page).
 - **DF.3 NCB advisory treatment** in the ops UI (special panel vs plain status).

@@ -1,4 +1,4 @@
-# Architecture — ClaimDesk (Level 1 complete)
+# Architecture — ClaimDesk (L1 + L2 API + D6/D7 UI)
 
 ## Topology
 
@@ -75,6 +75,15 @@ fetches one `GET /api/customers?name=` payload containing every policy and claim
 A "Your car" dropdown in the header switches the dashboard between cars; expired
 cars stay selectable for tracking but block filing. The name and selected policy
 are kept in localStorage. Record: `.plans/name-login-plan.md`.
+
+## Filing (D7)
+
+Filing is entirely client-side until submit; the only network calls are
+`GET /api/garages` and `POST /api/claims`. Step 3 asks the location first and then
+lists only garages in that city (D7.1); the location is **not persisted** in the
+claim. Step 4 renders only the B1 documents required by the claim type (D7.2).
+Theft hides the estimate step and the UI states that payment happens only after ops
+verify the claim (D7.3).
 
 ## Level 2 (done) — triage, outbox, SLA
 
