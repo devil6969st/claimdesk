@@ -56,11 +56,14 @@ app then shows every policy she holds:
 - Incident date: date picker (defaults to today, cannot be future — policy-active check happens in Level 2).
 - Description: one free-text box, "tell us in your own words".
 
-### Step 3 — "Where is the car being repaired?"
-- Garage **dropdown**, ordered by the customer's city first, then the rest in any order.
-  The customer's city is **derived from the vehicle registration state code**
-  (KA→Bengaluru, MH→Pune, TS→Hyderabad, TN→Chennai, DL→Delhi, WB→Kolkata,
-  RJ→Jaipur, GJ→Ahmedabad, KL→Kochi), not from a typed city field. (D1.2)
+### Step 3 — "Where is the car being repaired?" (location first — D7.1)
+- **Location dropdown** first: the customer picks the city they are in. Options are
+  the cities that actually have garages (derived from `GET /api/garages`), and the
+  draft's city defaults to the policy's city when it has garages.
+- Garage **dropdown** below it shows **only garages in the chosen city**. Changing
+  the location rebuilds the list and auto-selects that city's first garage. The old
+  registration-state → city mapping and "own city first" sort are removed (D1.2
+  superseded).
 - Each garage entry shows name + city + a **Cashless** badge when network: true
   (teaches the customer what "network" means at the moment of choice).
 - Declarations merged into this step as three plain-language confirmations (D1.5):
@@ -73,19 +76,34 @@ app then shows every policy she holds:
   practice claim PC-6 depends on it).
 
 ### Step 4 — "What documents do you have?" + "What's being repaired?"
-- Documents: checkboxes with human labels:
-  Registration certificate (RC) · Driving licence · Repair estimate · Photos ·
-  FIR copy · Both car keys.
+- Documents are **contextual to the claim type** — only the documents that claim
+  type requires are listed (mirrors engine B1, D7.2):
+  - Accident: RC · Driving licence · Repair estimate · Photos
+  - Theft: RC · Driving licence · FIR copy · Both car keys
+  - Flood / Broken glass: RC · Photos · Repair estimate
+- Every document has a **one-line explanation**. The driving-licence line is
+  contextual: "The licence of the person who was driving at the time of the
+  incident" (accident/flood/glass) vs "…when the car was taken" (theft).
+  Changing the claim type rebuilds the list and drops selections that no longer
+  apply.
 - Estimate: rows of *part name* + *part type dropdown*
   (Metal / Plastic / Glass / Fibreglass / Paint / Labour) + *amount (₹)*,
   with an "add another part" button. The garage can add lines later.
 - **Theft claims: no estimate step.** Payout for theft is fixed (IDV − ₹1,000),
-  so the customer never itemizes. The UI shows a plain-language note instead;
-  internally one `total` line is stored so Level 2 and the API shape still work. (D1.3)
+  so the customer never itemizes. The UI says the amount is only the basis for
+  the check and that **money is released only after the claims team verifies the
+  theft** (D7.3); internally one `total` line is stored so Level 2 and the API
+  shape still work. (D1.3)
 
 ### After submit
 - Confirmation screen: generated claim ID, what happens next, and the list of
-  missing documents (computed per claim type), plus a payout estimate in plain language.
+  missing documents (computed per claim type, each with its one-line reason),
+  plus a payout estimate in plain language.
+- **Theft claims** additionally show a verification panel: the police report,
+  both keys and vehicle details are checked by ops before any payout, and the
+  figure is an estimate, not a promise (D7.3). The engine routes a fully
+  documented theft claim to `SENIOR_REVIEW` (R4), so the customer sees "A senior
+  reviewer is on it" immediately after filing.
 
 ### Tracking screen (opened by clicking a claim card on the dashboard)
 - Active and finished claims both open the same tracking screen; the Finished
@@ -163,3 +181,26 @@ Full record: `.plans/name-login-plan.md`. These supersede D2.4, D2.8 and D2.9.
 - D6.10 The existing dashboard, filing cascade, tracking and expired block are
   reused per selected car; only the login screen, header dropdown and
   switch-customer action are new.
+
+## Location-led garages, contextual documents, theft verification (D7.x, 2026-12-12)
+
+- **D7.1 LOCATION FIRST (supersedes D1.2)** — step 3 asks the customer's city in a
+  dropdown, sourced from the cities that have garages. The garage dropdown then
+  lists only garages in that city; changing the city rebuilds the list and picks
+  its first garage. The registration-state→city mapping, the "own city first"
+  sort and the implicit plate-derived city are removed. The draft stores
+  `location`.
+- **D7.2 CONTEXTUAL DOCUMENTS** — step 4 shows only the documents the selected
+  claim type requires (the same B1 sets engine R3 checks): accident = RC +
+  licence + repair estimate + photos; theft = RC + licence + FIR + both keys;
+  flood/glass = RC + photos + repair estimate. Each document carries a one-line
+  explanation; the licence line says *who was driving at the time* (and "when the
+  car was taken" for theft). Changing the claim type re-renders the list and
+  drops selections that no longer apply.
+- **D7.3 THEFT IS VERIFIED, NOT AUTO-PAID** — the engine already sends a fully
+  documented theft claim to `SENIOR_REVIEW` (R4); the UI now states this
+  explicitly. The theft note, confirmation screen and tracking screen all say the
+  amount is an estimate and **money is released only after ops verify** the FIR,
+  both keys and the vehicle. The done screen shows the verification panel and the
+  tracking payout caption reads "paid only after our claims team verifies the
+  theft".

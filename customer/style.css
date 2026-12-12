@@ -571,7 +571,7 @@ label:first-child { margin-top: 0; }
 .doc-option {
   display: flex;
   gap: 10px;
-  align-items: center;
+  align-items: flex-start;
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 12px 14px;
@@ -581,7 +581,9 @@ label:first-child { margin-top: 0; }
   cursor: pointer;
 }
 .doc-option:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); }
-.doc-option input { width: 18px; height: 18px; min-height: 0; accent-color: var(--brand); flex: 0 0 auto; }
+.doc-option input { width: 18px; height: 18px; min-height: 0; accent-color: var(--brand); flex: 0 0 auto; margin-top: 2px; }
+.doc-option-text { display: flex; flex-direction: column; gap: 2px; }
+.doc-option-text small { font-weight: 400; color: var(--muted); font-size: 0.78rem; line-height: 1.35; }
 
 .estimate-row {
   display: grid;
@@ -723,6 +725,17 @@ label:first-child { margin-top: 0; }
 .docs-needed h3 { margin: 0 0 6px; font-size: 1rem; color: #5c4400; }
 .docs-needed p { margin: 0 0 10px; font-size: 0.88rem; color: #5c4400; }
 .docs-needed ul { margin: 0; padding-left: 20px; font-size: 0.9rem; color: #5c4400; }
+.docs-needed li { margin-bottom: 8px; }
+.docs-needed li small { display: block; font-size: 0.78rem; color: #7a5f1a; }
+
+.verification-note {
+  background: #fff5e6;
+  border: 1px solid #f0c987;
+  border-radius: 16px;
+  padding: 16px 18px;
+}
+.verification-note h3 { margin: 0 0 6px; font-size: 1rem; color: #7a4a00; }
+.verification-note p { margin: 0; font-size: 0.88rem; color: #7a4a00; }
 
 .roadmap { list-style: none; margin: 0; padding: 0; position: relative; }
 .roadmap li {

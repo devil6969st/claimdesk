@@ -156,6 +156,16 @@ sequence from the DB max; judge-supplied claim_ids accepted as-is (D3.6).
   expired car is preselected; unknown name gives a plain error; refresh keeps the
   session; switching customer mid-draft clears the draft; a claim filed on the
   new Venue (CL-0117) came back FAST_TRACK_APPROVED ₹11,000 and appeared in ops.
+- **D7 UI changes** (same day): filing step 3 now asks **location first** and
+  lists only garages in that city (reg-based sort removed, D7.1); step 4 shows
+  **only the documents the claim type requires**, each with a one-line reason and
+  a contextual "who was driving" licence hint (D7.2); theft claims show a
+  compulsory "verified by ops before any payout / amount is an estimate" note on
+  the theft step, the confirmation screen and tracking, and land in
+  SENIOR_REVIEW (D7.3). ✔ verified: Bengaluru→2 garages, Mumbai→Andheri only,
+  Pune→Baner; accident shows 4 docs, theft shows RC/licence/FIR/both keys; theft
+  submit → CL-0117 SENIOR_REVIEW with both verification panels; accident with one
+  doc → DOCS_PENDING with per-document hints; no console errors.
 - **Ops UI built** per docs/ops-flow.md: queue, filters, detail, guided status
   actions, audit trail. ✔ verified end-to-end (15 claims after the two new
   customer claims; queue unaffected by the login change).
@@ -201,4 +211,8 @@ unedited OpenCode session logs.
   browsers from before D6 and is simply ignored.
 - `GET /api/policies?reg_no=` still works and is used by tests/`check_practice`
   flows; don't delete it just because the UI stopped using it.
+- The customer's document list (`DOCS_BY_TYPE` in `customer/app.js`) mirrors
+  `engine.REQUIRED_DOCUMENTS` (B1). If B1 changes, update both.
+- Garage cities are derived from `/api/garages`; a city with no garage cannot be
+  selected, so every location always has at least one garage.
 - Budget: $20 LLM credit total for the day (OpenCode + any app LLM calls in L3).

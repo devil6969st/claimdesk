@@ -122,13 +122,38 @@ const DOCS = [
   ["BOTH_KEYS", "Both car keys"],
 ];
 
+// B1: only the documents the claim type actually requires are asked for.
+// Mirrors backend/engine.py REQUIRED_DOCUMENTS (the source of truth).
+const DOCS_BY_TYPE = {
+  accident: ["RC", "DRIVING_LICENCE", "REPAIR_ESTIMATE", "PHOTOS"],
+  theft: ["RC", "DRIVING_LICENCE", "FIR", "BOTH_KEYS"],
+  flood: ["RC", "PHOTOS", "REPAIR_ESTIMATE"],
+  glass: ["RC", "PHOTOS", "REPAIR_ESTIMATE"],
+};
+
 const DOC_LABEL = Object.fromEntries(DOCS);
 const PART_LABEL = Object.fromEntries(PART_TYPES);
 
-const STATE_CITY = {
-  KA: "Bengaluru", MH: "Pune", TS: "Hyderabad", TN: "Chennai", DL: "Delhi",
-  WB: "Kolkata", RJ: "Jaipur", GJ: "Ahmedabad", KL: "Kochi",
-};
+function docHint(doc, claimType) {
+  switch (doc) {
+    case "RC":
+      return "The car's registration certificate — it ties the vehicle and owner to the policy.";
+    case "DRIVING_LICENCE":
+      return claimType === "theft"
+        ? "The licence of the person who was driving when the car was taken."
+        : "The licence of the person who was driving at the time of the incident.";
+    case "REPAIR_ESTIMATE":
+      return "The garage's itemised estimate for the repair, with parts and labour.";
+    case "PHOTOS":
+      return "Clear photos of the damage — one wide shot and close-ups.";
+    case "FIR":
+      return "The police FIR copy. A theft claim can't be verified without it.";
+    case "BOTH_KEYS":
+      return "Both sets of car keys, including the spare — checked during verification.";
+    default:
+      return "";
+  }
+}
 
 const state = {
   name: null,
@@ -494,6 +519,7 @@ function blankDraft() {
     claim_type: "accident",
     incident_date: state.today || todayIstString(),
     description: "",
+    location: state.policy?.city || "",
     garage_id: "",
     declarations: {
       driver_had_valid_licence: false,
@@ -532,9 +558,34 @@ function saveDraft() {
   localStorage.setItem(draftKey(), JSON.stringify(state.draft));
 }
 
-function cityForReg(reg) {
-  const code = String(reg || "").split("-")[0].toUpperCase();
-  return STATE_CITY[code] || state.policy?.city || "";
+function garageCities() {
+  return [...new Set((state.garages || []).map((g) => g.city))].sort();
+}
+
+function fillGarages() {
+  const city = state.draft.location;
+  const garages = (state.garages || []).filter((g) => g.city === city);
+  $("#garage").innerHTML = garages.map((g) =>
+    `<option value="${esc(g.garage_id)}">${esc(g.name)} — ${esc(g.city)}${g.network ? " (Cashless)" : " (Reimbursement)"}</option>`
+  ).join("");
+  if (!garages.some((g) => g.garage_id === state.draft.garage_id)) {
+    state.draft.garage_id = garages[0] ? garages[0].garage_id : "";
+  }
+  $("#garage").value = state.draft.garage_id;
+}
+
+function renderDocs() {
+  const claimType = state.draft.claim_type;
+  const docs = DOCS_BY_TYPE[claimType] || DOCS_BY_TYPE.accident;
+  state.draft.documents = state.draft.documents.filter((doc) => docs.includes(doc));
+  $("#doc-list").innerHTML = docs.map((value) => `
+    <label class="doc-option">
+      <input type="checkbox" value="${esc(value)}" ${state.draft.documents.includes(value) ? "checked" : ""}>
+      <span class="doc-option-text">
+        <strong>${esc(DOC_LABEL[value] || value)}</strong>
+        <small>${esc(docHint(value, claimType))}</small>
+      </span>
+    </label>`).join("");
 }
 
 function fillSelect(select, options) {
@@ -559,30 +610,22 @@ async function startFiling() {
   fillSelect($("#claim-type"), CLAIM_TYPES);
   fillSelect($("#cause"), CAUSES);
 
-  const city = cityForReg(state.policy.vehicle.reg_no);
-  const garages = [...state.garages].sort((a, b) =>
-    (a.city === city ? 0 : 1) - (b.city === city ? 0 : 1) ||
-    (b.network ? 1 : 0) - (a.network ? 1 : 0));
-  $("#garage").innerHTML = garages.map((g) =>
-    `<option value="${esc(g.garage_id)}">${esc(g.name)} — ${esc(g.city)}${g.network ? " (Cashless)" : " (Reimbursement)"}</option>`
-  ).join("");
-  if (!state.draft.garage_id && garages.length) {
-    const own = garages.find((g) => g.city === city) || garages[0];
-    state.draft.garage_id = own.garage_id;
+  const cities = garageCities();
+  if (!cities.includes(state.draft.location)) {
+    state.draft.location = cities.includes(state.policy.city) ? state.policy.city : cities[0];
   }
-
-  $("#doc-list").innerHTML = DOCS.map(([value, label]) => `
-    <label class="doc-option">
-      <input type="checkbox" value="${esc(value)}" ${state.draft.documents.includes(value) ? "checked" : ""}>
-      ${esc(label)}
-    </label>`).join("");
+  $("#location").innerHTML = cities.map((city) =>
+    `<option value="${esc(city)}">${esc(city)}</option>`).join("");
+  $("#location").value = state.draft.location;
+  fillGarages();
 
   $("#claim-type").value = state.draft.claim_type;
+  renderDocs();
+
   $("#incident-date").value = state.draft.incident_date;
   $("#incident-date").max = state.today || todayIstString();
   $("#date-hint").textContent = `Today is ${dateLong(state.today || todayIstString())}. The date can't be in the future.`;
   $("#description").value = state.draft.description || "";
-  $("#garage").value = state.draft.garage_id;
   $("#cause").value = state.draft.cause;
   $("#decl-licence").checked = !!state.draft.declarations.driver_had_valid_licence;
   $("#decl-alcohol").checked = !state.draft.declarations.alcohol_involved;
@@ -611,6 +654,7 @@ function readForm() {
   d.claim_type = $("#claim-type").value;
   d.incident_date = $("#incident-date").value;
   d.description = $("#description").value;
+  d.location = $("#location").value;
   d.garage_id = $("#garage").value;
   d.cause = $("#cause").value;
   d.declarations = {
@@ -664,13 +708,15 @@ function renderEstimateRows() {
 function renderFileSummary() {
   const d = state.draft;
   const garage = (state.garages || []).find((g) => g.garage_id === d.garage_id);
-  const docCount = d.documents.length;
+  const requiredDocs = DOCS_BY_TYPE[d.claim_type] || DOCS_BY_TYPE.accident;
+  const docCount = d.documents.filter((doc) => requiredDocs.includes(doc)).length;
 
   let moneyBlock = "";
   if (d.claim_type === "theft") {
     moneyBlock = `
       <div class="summary-line total"><span>Payout basis (IDV − ₹1,000)</span>
-        <span>${money(Math.max(0, (state.policy.idv_inr || 0) - 1000))}</span></div>`;
+        <span>${money(Math.max(0, (state.policy.idv_inr || 0) - 1000))}</span></div>
+      <div class="summary-line"><span>Paid only after our claims team verifies the theft</span><span></span></div>`;
   } else {
     const total = d.estimate.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
     moneyBlock = `
@@ -683,12 +729,13 @@ function renderFileSummary() {
     <h4>Before you submit</h4>
     <div class="summary-line"><span>Claim type</span><span>${esc(typeLabel(d.claim_type))}</span></div>
     <div class="summary-line"><span>When</span><span>${esc(dateLong(d.incident_date))}</span></div>
+    <div class="summary-line"><span>Location</span><span>${esc(d.location || "Not chosen")}</span></div>
     <div class="summary-line"><span>Garage</span><span>${esc(garage ? garage.name : "Not chosen")}</span></div>
-    <div class="summary-line"><span>Documents shared</span><span>${docCount} of ${DOCS.length}</span></div>
+    <div class="summary-line"><span>Documents shared</span><span>${docCount} of ${requiredDocs.length}</span></div>
     ${moneyBlock}`;
 }
 
-const STEP_LABELS = ["Your car", "What happened", "Garage", "Documents", "Estimate"];
+const STEP_LABELS = ["Your car", "What happened", "Location & garage", "Documents", "Estimate"];
 
 function renderProgress() {
   const current = state.draft.step;
@@ -719,6 +766,7 @@ function setStep(n, readFirst) {
   }
   state.draft.step = n;
   state.maxStep = Math.max(state.maxStep, n);
+  if (n === 4) renderDocs();
   saveDraft();
   syncTheftMode();
   renderFileSummary();
@@ -749,7 +797,8 @@ function validateStep(n) {
     if (d.description.trim().length < 5) return "Tell us briefly what happened (at least a few words).";
   }
   if (n === 3) {
-    if (!d.garage_id) return "Choose the garage repairing your car.";
+    if (!state.draft.location) return "Choose your location.";
+    if (!state.draft.garage_id) return "Choose the garage repairing your car.";
     if (!d.cause) return "Choose what caused the damage.";
     if (!d.declarations.driver_had_valid_licence ||
         d.declarations.alcohol_involved ||
@@ -855,9 +904,16 @@ async function renderDone(claimId) {
     $("#done-roadmap").innerHTML = roadmapMarkup(claim.status);
     const missing = detail.missing_documents || [];
     let payoutLine;
+    let verificationLine = "";
     if (claim.claim_type === "theft") {
       payoutLine = `<div class="summary-line total"><span>Payout basis (IDV − ₹1,000)</span>
            <span>${money(Math.max(0, (detail.policy.idv_inr || 0) - 1000))}</span></div>`;
+      verificationLine = `<div class="verification-note" style="margin:14px 0 0">
+           <h3>Our claims team checks theft claims first</h3>
+           <p>The police report, both keys and the vehicle details are verified before any
+           payout. Money is released only after that check passes — the amount above is an
+           estimate, not a promise of payment.</p>
+         </div>`;
     } else if (claim.estimated_payable_inr != null) {
       payoutLine = `<div class="summary-line total"><span>Estimated payout</span>
            <span>${money(claim.estimated_payable_inr)}</span></div>`;
@@ -868,9 +924,11 @@ async function renderDone(claimId) {
       <h4>What we still need</h4>
       ${missing.length
         ? `<ul style="margin:0 0 10px;padding-left:20px">${missing.map((doc) =>
-            `<li>${esc(DOC_LABEL[doc] || doc)}</li>`).join("")}</ul>`
+            `<li><strong>${esc(DOC_LABEL[doc] || doc)}</strong>
+              <small>${esc(docHint(doc, claim.claim_type))}</small></li>`).join("")}</ul>`
         : `<p style="margin:0 0 10px">Everything we need is with us.</p>`}
-      ${payoutLine}`;
+      ${payoutLine}
+      ${verificationLine}`;
   } catch {
     $("#done-summary").innerHTML = "";
   }
@@ -940,6 +998,7 @@ async function openTracking(claimId) {
 }
 
 function payoutFor(claim) {
+  const theftPending = claim.claim_type === "theft" && claim.status !== "SETTLED";
   if (claim.status === "SETTLED" && claim.approved_amount_inr != null) {
     return { amount: claim.approved_amount_inr, caption: "Paid" };
   }
@@ -947,7 +1006,12 @@ function payoutFor(claim) {
     return { amount: claim.approved_amount_inr, caption: "Approved payout" };
   }
   if (claim.estimated_payable_inr != null) {
-    return { amount: claim.estimated_payable_inr, caption: "Estimated payout" };
+    return {
+      amount: claim.estimated_payable_inr,
+      caption: theftPending
+        ? "Estimated payout — paid only after our claims team verifies the theft"
+        : "Estimated payout",
+    };
   }
   if (["FAST_TRACK_APPROVED", "APPROVED"].includes(claim.status)) {
     return { amount: null, caption: "Payment is being arranged. We'll confirm the amount before it's paid." };
@@ -991,11 +1055,23 @@ function renderTracking(detail) {
          <p class="payout-caption">${esc(payout.caption)}</p>`
       : `<p class="payout-caption" style="margin-top:12px">${esc(payout.caption)}</p>`}`;
 
+  const theftPending = claim.claim_type === "theft" && !FINISHED.has(claim.status);
+  $("#track-verification").innerHTML = theftPending
+    ? `<div class="verification-note">
+         <h3>This theft claim is being verified</h3>
+         <p>A claims specialist checks the police report, both sets of keys and the vehicle's
+         details before the claim can be paid. The payout above is an estimate, not a promise —
+         money is released only after that check.</p>
+       </div>`
+    : "";
+
   $("#track-docs-panel").innerHTML = docsOutstanding
     ? `<div class="docs-needed">
          <h3>Documents we still need</h3>
          <p>Send these when you can. We need them to finish your claim.</p>
-         <ul>${missing.map((doc) => `<li>${esc(DOC_LABEL[doc] || doc)}</li>`).join("")}</ul>
+         <ul>${missing.map((doc) =>
+           `<li><strong>${esc(DOC_LABEL[doc] || doc)}</strong>
+             <small>${esc(docHint(doc, claim.claim_type))}</small></li>`).join("")}</ul>
        </div>`
     : "";
 
@@ -1131,8 +1207,17 @@ $("#file-form").addEventListener("change", () => {
 
 $("#claim-type").addEventListener("change", () => {
   readForm();
+  renderDocs();
   saveDraft();
   syncTheftMode();
+  renderFileSummary();
+});
+
+$("#location").addEventListener("change", () => {
+  readForm();
+  state.draft.location = $("#location").value;
+  fillGarages();
+  saveDraft();
   renderFileSummary();
 });
 

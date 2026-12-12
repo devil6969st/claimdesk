@@ -202,3 +202,19 @@ Full record: `.plans/name-login-plan.md`. Supersedes D2.4/D2.8/D2.9.
 - **D6.10 REUSE** — dashboard, filing cascade, tracking and expired block are
   reused per selected car; only login, header dropdown and switch-customer are
   new UI.
+
+## Location-led garages, contextual docs, theft verification (D7.x, 2026-12-12)
+
+- **D7.1 LOCATION FIRST** — supersedes D1.2. Step 3 asks the customer's city in a
+  dropdown (cities derived from garages); the garage dropdown lists only that
+  city. The reg-state mapping and city-first sort are removed. Draft stores
+  `location`; the default is the policy's city when it has garages.
+- **D7.2 CONTEXTUAL DOCUMENTS** — only the B1 documents for the chosen claim type
+  are shown (accident: RC/licence/estimate/photos; theft: RC/licence/FIR/both
+  keys; flood & glass: RC/photos/estimate), each with a one-line explanation.
+  The licence hint names who was driving at the time (and "when the car was
+  taken" for theft). Changing type re-renders and prunes selections.
+- **D7.3 THEFT VERIFIED BEFORE PAYOUT** — theft already goes to SENIOR_REVIEW via
+  R4; the customer UI now says compulsorily that the figure is an estimate and
+  money is paid only after ops check the FIR, both keys and the vehicle. Shown in
+  the filing note, the done screen and the tracking screen.

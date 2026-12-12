@@ -97,9 +97,12 @@
 
         <div class="step hidden" data-step="3">
           <h3>Where is the car being repaired?</h3>
-          <p class="step-lede">Choose a garage. Cashless repair is only available at network garages — the rest are reimbursement.</p>
+          <p class="step-lede">Tell us where you are, then choose a garage. Cashless repair is only available at network garages — the rest are reimbursement.</p>
+          <label for="location">Your location</label>
+          <select id="location"></select>
           <label for="garage">Garage</label>
           <select id="garage"></select>
+          <p id="garage-hint" class="hint">Only garages in the city you chose are shown.</p>
           <div class="declarations">
             <p class="mini-head">Please confirm</p>
             <label class="check"><input type="checkbox" id="decl-licence" /> I had a valid driving licence at the time</label>
@@ -112,7 +115,7 @@
 
         <div class="step hidden" data-step="4">
           <h3>What documents do you have?</h3>
-          <p class="step-lede">Tick everything you can share now. You can send the rest later, and we'll tell you what's missing when we review it.</p>
+          <p class="step-lede">Only what this type of claim needs is listed. Tick everything you can share now — you can send the rest later, and we'll tell you what's missing when we review it.</p>
           <div id="doc-list" class="doc-grid"></div>
         </div>
 
@@ -120,8 +123,9 @@
           <h3 id="estimate-title">What's being repaired?</h3>
           <p id="estimate-lede" class="step-lede">Add each damaged part with its type and the garage's estimate. The garage can adjust this later.</p>
           <div id="theft-note" class="note hidden">
-            <strong>Theft claims don't need an itemised estimate.</strong>
-            The payout for a stolen car is a fixed amount based on your car's IDV, minus the ₹1,000 deductible.
+            <strong>A theft claim is verified before any payout.</strong>
+            Our claims team checks the police report, both keys and the vehicle before money is released.
+            The amount below is only the basis for that check — it is not a promise of payment.
           </div>
           <div id="estimate-rows"></div>
           <button type="button" id="add-line" class="btn btn-ghost hidden">+ Add another part</button>
@@ -163,6 +167,7 @@
       <div class="track-grid">
         <div class="track-main">
           <div id="track-status-card" class="card"></div>
+          <div id="track-verification"></div>
           <div id="track-docs-panel"></div>
           <div class="card">
             <h3>What happens next</h3>
