@@ -7,24 +7,103 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header>
-    <h1>ClaimDesk Ops</h1>
-    <p>Ops app · port 3001 · Phase 0 skeleton</p>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">C</span>
+      <span class="brand-text"><strong>ClaimDesk</strong><small>Claims desk</small></span>
+      <span class="ops-tag">Ops</span>
+    </div>
+    <div class="top-actions">
+      <span id="last-sync" class="sync"></span>
+      <button id="refresh" class="btn btn-ghost btn-small">Refresh</button>
+    </div>
   </header>
 
-  <main>
-    <section id="backend-status">
-      <h2>Backend connection</h2>
-      <!-- Populated by app.js: proves this page can talk to the API on port 8000 -->
-      <p id="health">Checking backend…</p>
+  <main class="shell">
+    <div id="offline" class="banner hidden">
+      Backend unreachable. <button id="retry" class="btn btn-ghost btn-small">Retry</button>
+    </div>
+
+    <!-- Queue -->
+    <section id="queue-view">
+      <div class="queue-head">
+        <div>
+          <p class="eyebrow">Claims desk</p>
+          <h1>Queue</h1>
+        </div>
+        <p id="queue-count" class="queue-count"></p>
+      </div>
+
+      <div class="toolbar">
+        <div class="segmented" id="ownership" role="group" aria-label="Ownership">
+          <button type="button" data-own="ops" class="is-active">Waiting on ops</button>
+          <button type="button" data-own="customer">Waiting on customer</button>
+          <button type="button" data-own="all">All claims</button>
+        </div>
+
+        <label class="search">
+          <span class="sr-only">Search claims</span>
+          <input id="search" type="search" placeholder="Claim ID, reg or policy" />
+        </label>
+
+        <details class="filter" id="status-filter">
+          <summary>Status <span id="status-count" class="filter-count"></span></summary>
+          <div class="filter-menu" id="status-options"></div>
+        </details>
+
+        <select id="type-filter" class="type-filter" aria-label="Claim type">
+          <option value="">All types</option>
+        </select>
+
+        <details class="filter" id="flag-filter">
+          <summary>Flags <span id="flag-count" class="filter-count"></span></summary>
+          <div class="filter-menu" id="flag-options"></div>
+        </details>
+
+        <button type="button" id="clear-filters" class="link">Clear</button>
+      </div>
+
+      <div class="table-wrap">
+        <table class="queue-table" id="queue-table">
+          <thead>
+            <tr>
+              <th>Claim</th>
+              <th>Vehicle</th>
+              <th>Type</th>
+              <th>Filed</th>
+              <th>Stage</th>
+              <th>Flags</th>
+              <th class="num">Payout</th>
+            </tr>
+          </thead>
+          <tbody id="queue-body"></tbody>
+        </table>
+        <div id="queue-empty" class="empty hidden"></div>
+      </div>
     </section>
 
-    <section id="placeholder">
-      <h2>Claims queue</h2>
-      <p class="empty-state">Not built yet — arriving in the next phase.</p>
+    <!-- Detail -->
+    <section id="detail-view" class="hidden">
+      <button id="detail-back" class="link">← Back to queue</button>
+      <div id="detail-head"></div>
+      <div class="detail-grid">
+        <div class="detail-main">
+          <div class="card" id="detail-engine"></div>
+          <div class="card" id="detail-docs"></div>
+          <div class="card" id="detail-estimate"></div>
+          <div class="card" id="detail-action"></div>
+        </div>
+        <aside class="detail-side">
+          <div class="card" id="detail-policy"></div>
+          <div class="card" id="detail-vehicle"></div>
+          <div class="card" id="detail-garage"></div>
+          <div class="card" id="detail-timeline"></div>
+        </aside>
+      </div>
     </section>
   </main>
 
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   <script src="app.js"></script>
 </body>
 </html>

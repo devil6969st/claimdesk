@@ -5,8 +5,13 @@ files on first run only - data must survive a restart, so startup never
 reseeds. POST /api/admin/reset restores exactly the seed data.
 """
 import json
+import re
 import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+import engine
 
 DB_PATH = Path(__file__).parent / "claimdesk.db"
 DATA_DIR = Path(__file__).parent / "data"
@@ -85,6 +90,24 @@ CREATE TABLE IF NOT EXISTS claim_events (
     from_status TEXT,
     to_status   TEXT
 );
+
+-- Level 2 (D5.2): the engine's full working, stored once so the ops "show the
+-- maths" view never changes when the code changes (schema D3.4).
+CREATE TABLE IF NOT EXISTS claim_assessments (
+    claim_id TEXT PRIMARY KEY REFERENCES claims(claim_id),
+    payload  TEXT NOT NULL
+);
+
+-- Level 2 outbox (B4/D5.10). Nothing is actually sent; this is the record an
+-- ops person (and the judges) can inspect.
+CREATE TABLE IF NOT EXISTS notifications (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    claim_id   TEXT NOT NULL REFERENCES claims(claim_id),
+    created_at TEXT NOT NULL,
+    recipient  TEXT NOT NULL,
+    template   TEXT NOT NULL,
+    body       TEXT NOT NULL DEFAULT ''
+);
 """
 
 
@@ -94,9 +117,31 @@ def connect() -> sqlite3.Connection:
     return conn
 
 
+@contextmanager
+def session():
+    """One connection per request: commits on success, rolls back on error,
+    always closes. (sqlite3's own ``with conn`` only commits, it never closes.)"""
+    conn = connect()
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def now_ist() -> str:
+    """Current IST timestamp in the project's convention: no timezone suffix."""
+    return (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)).strftime(
+        "%Y-%m-%dT%H:%M:%S"
+    )
+
+
 def init() -> None:
     """Create the schema; seed from the kit JSON if the DB is empty."""
-    with connect() as conn:
+    with session() as conn:
         conn.executescript(SCHEMA)
         empty = conn.execute("SELECT COUNT(*) FROM claims").fetchone()[0] == 0
         if empty:
@@ -105,9 +150,10 @@ def init() -> None:
 
 def reset() -> None:
     """Restore the database to exactly the seed data (POST /api/admin/reset)."""
-    with connect() as conn:
-        for table in ("claim_events", "claim_flags", "claim_documents",
-                      "claim_lines", "claims", "garages", "policies"):
+    with session() as conn:
+        for table in ("notifications", "claim_assessments", "claim_events",
+                      "claim_flags", "claim_documents", "claim_lines", "claims",
+                      "garages", "policies"):
             conn.execute(f"DELETE FROM {table}")
         seed(conn)
 
@@ -178,8 +224,417 @@ def health() -> dict:
     exists = DB_PATH.exists()
     counts: dict = {}
     if exists:
-        with connect() as conn:
+        with session() as conn:
             for table in ("policies", "garages", "claims", "claim_lines",
-                          "claim_documents", "claim_flags", "claim_events"):
+                          "claim_documents", "claim_flags", "claim_events",
+                          "claim_assessments", "notifications"):
                 counts[table] = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
     return {"exists": exists, "row_counts": counts}
+
+
+# ---------------------------------------------------------------------------
+# Reads and writes for the claim endpoints. All SQL lives here; main.py only
+# speaks HTTP. JSON names follow docs/schema.md exactly.
+# ---------------------------------------------------------------------------
+
+PLACEHOLDER_STATUS = "MANUAL_REVIEW"
+
+# B1 required documents by claim type. The single source of truth lives in
+# engine.REQUIRED_DOCUMENTS (the engine's R3 rule uses it too).
+REQUIRED_DOCUMENTS = engine.REQUIRED_DOCUMENTS
+
+
+def normalize_reg(value: str) -> str:
+    """Plate lookup ignores case, spaces and dashes (D2.8/D2.9)."""
+    return re.sub(r"[^A-Z0-9]", "", (value or "").upper())
+
+
+def _policy_dict(row: sqlite3.Row) -> dict:
+    return {
+        "policy_no": row["policy_no"],
+        "holder_first_name": row["holder_first_name"],
+        "city": row["city"],
+        "vehicle": {
+            "make_model": row["make_model"],
+            "reg_no": row["reg_no"],
+            "first_registration_date": row["first_registration_date"],
+        },
+        "idv_inr": row["idv_inr"],
+        "start_date": row["start_date"],
+        "end_date": row["end_date"],
+        "zero_dep_addon": bool(row["zero_dep_addon"]),
+        "ncb_percent": row["ncb_percent"],
+        "base_od_premium_inr": row["base_od_premium_inr"],
+    }
+
+
+def _garage_dict(row: sqlite3.Row) -> dict:
+    return {
+        "garage_id": row["garage_id"],
+        "name": row["name"],
+        "city": row["city"],
+        "network": bool(row["network"]),
+    }
+
+
+def _claim_dict(row: sqlite3.Row) -> dict:
+    claim = dict(row)
+    for key in ("driver_had_valid_licence", "alcohol_involved", "commercial_use"):
+        claim[key] = bool(claim[key])
+    if "garage_network" in claim:
+        claim["garage_network"] = bool(claim["garage_network"])
+    return claim
+
+
+def find_policy_by_reg(reg_no: str) -> dict | None:
+    target = normalize_reg(reg_no)
+    with session() as conn:
+        rows = conn.execute("SELECT * FROM policies").fetchall()
+    for row in rows:  # 12 rows; comparing in Python keeps the match typo-tolerant
+        if normalize_reg(row["reg_no"]) == target:
+            return _policy_dict(row)
+    return None
+
+
+def find_policy(policy_no: str) -> dict | None:
+    with session() as conn:
+        row = conn.execute("SELECT * FROM policies WHERE policy_no = ?",
+                           (policy_no,)).fetchone()
+    return _policy_dict(row) if row else None
+
+
+def list_garages() -> list[dict]:
+    with session() as conn:
+        rows = conn.execute("SELECT * FROM garages ORDER BY city, name").fetchall()
+    return [_garage_dict(row) for row in rows]
+
+
+def find_garage(garage_id: str) -> dict | None:
+    with session() as conn:
+        row = conn.execute("SELECT * FROM garages WHERE garage_id = ?",
+                           (garage_id,)).fetchone()
+    return _garage_dict(row) if row else None
+
+
+def claim_exists(claim_id: str) -> bool:
+    with session() as conn:
+        return conn.execute("SELECT 1 FROM claims WHERE claim_id = ?",
+                            (claim_id,)).fetchone() is not None
+
+
+def _flags_map(conn: sqlite3.Connection, claim_ids: list[str]) -> dict[str, list[str]]:
+    if not claim_ids:
+        return {}
+    marks = ",".join("?" * len(claim_ids))
+    rows = conn.execute(
+        f"SELECT claim_id, flag FROM claim_flags WHERE claim_id IN ({marks}) ORDER BY id",
+        claim_ids,
+    ).fetchall()
+    flags: dict[str, list[str]] = {}
+    for row in rows:
+        flags.setdefault(row["claim_id"], []).append(row["flag"])
+    return flags
+
+
+CLAIM_LIST_SQL = """
+SELECT c.*, p.reg_no, p.make_model, p.holder_first_name,
+       g.name AS garage_name, g.city AS garage_city, g.network AS garage_network
+FROM claims c
+JOIN policies p ON p.policy_no = c.policy_no
+JOIN garages  g ON g.garage_id = c.garage_id
+"""
+
+
+def list_claims(reg_no: str | None = None) -> list[dict]:
+    """All claims, newest first; pass a plate to scope to one vehicle."""
+    with session() as conn:
+        rows = conn.execute(CLAIM_LIST_SQL).fetchall()
+        claims = [_claim_dict(row) for row in rows]
+        flags = _flags_map(conn, [c["claim_id"] for c in claims])
+    if reg_no:
+        target = normalize_reg(reg_no)
+        claims = [c for c in claims if normalize_reg(c["reg_no"]) == target]
+    for claim in claims:
+        claim["flags"] = flags.get(claim["claim_id"], [])
+    claims.sort(key=lambda c: c["reported_at"], reverse=True)
+    return claims
+
+
+def claim_detail(claim_id: str) -> dict | None:
+    with session() as conn:
+        claim_row = conn.execute(CLAIM_LIST_SQL + " WHERE c.claim_id = ?",
+                                 (claim_id,)).fetchone()
+        if not claim_row:
+            return None
+        policy_row = conn.execute("SELECT * FROM policies WHERE policy_no = ?",
+                                  (claim_row["policy_no"],)).fetchone()
+        garage_row = conn.execute("SELECT * FROM garages WHERE garage_id = ?",
+                                  (claim_row["garage_id"],)).fetchone()
+        lines = conn.execute(
+            "SELECT id, item, part_type, amount_inr FROM claim_lines "
+            "WHERE claim_id = ? ORDER BY id", (claim_id,)).fetchall()
+        documents = conn.execute(
+            "SELECT doc_type FROM claim_documents WHERE claim_id = ? ORDER BY id",
+            (claim_id,)).fetchall()
+        flags = _flags_map(conn, [claim_id]).get(claim_id, [])
+        events = conn.execute(
+            "SELECT id, event_at, actor, event_type, note, from_status, to_status "
+            "FROM claim_events WHERE claim_id = ? ORDER BY event_at, id",
+            (claim_id,)).fetchall()
+        assessment_row = conn.execute(
+            "SELECT payload FROM claim_assessments WHERE claim_id = ?",
+            (claim_id,)).fetchone()
+        notifications = conn.execute(
+            "SELECT id, created_at, recipient, template, body FROM notifications "
+            "WHERE claim_id = ? ORDER BY id", (claim_id,)).fetchall()
+    document_types = [row["doc_type"] for row in documents]
+    required = REQUIRED_DOCUMENTS.get(claim_row["claim_type"], [])
+    return {
+        "claim": _claim_dict(claim_row),
+        "policy": _policy_dict(policy_row),
+        "garage": _garage_dict(garage_row),
+        "lines": [dict(row) for row in lines],
+        "documents": document_types,
+        "missing_documents": [doc for doc in required if doc not in document_types],
+        "flags": flags,
+        "events": [dict(row) for row in events],
+        "assessment": json.loads(assessment_row["payload"]) if assessment_row else None,
+        "notifications": [dict(row) for row in notifications],
+    }
+
+
+def next_claim_id(conn: sqlite3.Connection) -> str:
+    """Continue the CL-XXXX sequence from the highest CL id already stored (D3.6)."""
+    highest = 0
+    for (claim_id,) in conn.execute("SELECT claim_id FROM claims"):
+        match = re.fullmatch(r"CL-(\d+)", claim_id or "")
+        if match:
+            highest = max(highest, int(match.group(1)))
+    return f"CL-{highest + 1:04d}" if highest else "CL-0101"
+
+
+def _insert_notification(conn: sqlite3.Connection, claim_id: str, created_at: str,
+                         recipient: str, template: str, body: str) -> None:
+    conn.execute(
+        "INSERT INTO notifications (claim_id, created_at, recipient, template, body) "
+        "VALUES (?,?,?,?,?)",
+        (claim_id, created_at, recipient, template, body),
+    )
+
+
+def create_claim(data: dict) -> dict:
+    """Insert a filed claim, triage it, and store every Level 2 artefact.
+
+    The insert and the assessment share one transaction (D5.1): either the
+    claim exists with a status, flags, payout and outbox rows, or nothing was
+    written. Returns the contract fields for POST /api/claims.
+    """
+    with session() as conn:
+        claim_id = data.get("claim_id") or next_claim_id(conn)
+        reported_at = data["reported_at"]
+        conn.execute(
+            """INSERT INTO claims (
+                claim_id, policy_no, claim_type, incident_date, reported_at,
+                garage_id, description, driver_had_valid_licence,
+                alcohol_involved, commercial_use, cause, status,
+                status_updated_at, reminders_sent, last_reminder_at,
+                approved_amount_inr, estimated_payable_inr, triage_reason
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (claim_id, data["policy_no"], data["claim_type"], data["incident_date"],
+             reported_at, data["garage_id"], data.get("description", ""),
+             int(data.get("driver_had_valid_licence", True)),
+             int(data.get("alcohol_involved", False)),
+             int(data.get("commercial_use", False)),
+             data.get("cause", "collision"), PLACEHOLDER_STATUS, reported_at,
+             0, None, None, None, None),
+        )
+        for line in data.get("estimate", []):
+            conn.execute(
+                "INSERT INTO claim_lines (claim_id, item, part_type, amount_inr) "
+                "VALUES (?,?,?,?)",
+                (claim_id, line["item"], line["part_type"], line["amount_inr"]),
+            )
+        for doc_type in data.get("documents_submitted", []):
+            conn.execute(
+                "INSERT INTO claim_documents (claim_id, doc_type) VALUES (?,?)",
+                (claim_id, doc_type),
+            )
+        conn.execute(
+            "INSERT INTO claim_events (claim_id, event_at, actor, event_type, note) "
+            "VALUES (?,?,?,?,?)",
+            (claim_id, reported_at, "CUSTOMER", "CLAIM_FILED",
+             data.get("description", "")),
+        )
+
+        policy_row = conn.execute("SELECT * FROM policies WHERE policy_no = ?",
+                                  (data["policy_no"],)).fetchone()
+        garage_row = conn.execute("SELECT * FROM garages WHERE garage_id = ?",
+                                  (data["garage_id"],)).fetchone()
+        documents = [row["doc_type"] for row in conn.execute(
+            "SELECT doc_type FROM claim_documents WHERE claim_id = ? ORDER BY id",
+            (claim_id,))]
+        history = [dict(row) for row in conn.execute(
+            "SELECT claim_id, incident_date, status FROM claims WHERE policy_no = ?",
+            (data["policy_no"],))]
+        claim = dict(data, claim_id=claim_id)
+
+        result = engine.triage(
+            claim, _policy_dict(policy_row), _garage_dict(garage_row),
+            history, documents,
+        )
+
+        conn.execute(
+            "UPDATE claims SET status = ?, status_updated_at = ?, "
+            "estimated_payable_inr = ?, triage_reason = ? WHERE claim_id = ?",
+            (result["status"], reported_at, result["estimated_payable_inr"],
+             result["triage_reason"], claim_id),
+        )
+        for flag in result["flags"]:
+            conn.execute("INSERT INTO claim_flags (claim_id, flag) VALUES (?,?)",
+                         (claim_id, flag))
+        conn.execute(
+            "INSERT INTO claim_assessments (claim_id, payload) VALUES (?,?)",
+            (claim_id, json.dumps(result["assessment"], ensure_ascii=False)),
+        )
+        for row in result["notification_rows"]:
+            _insert_notification(conn, claim_id, reported_at, row["recipient"],
+                                 row["template"], row["body"])
+        conn.execute(
+            "INSERT INTO claim_events (claim_id, event_at, actor, event_type, note, "
+            "from_status, to_status) VALUES (?,?,?,?,?,?,?)",
+            (claim_id, reported_at, "ENGINE", "STATUS_CHANGED",
+             result["triage_reason"], PLACEHOLDER_STATUS, result["status"]),
+        )
+        conn.execute(
+            "INSERT INTO claim_events (claim_id, event_at, actor, event_type, note) "
+            "VALUES (?,?,?,?,?)",
+            (claim_id, reported_at, "ENGINE", "TRIAGED", result["triage_reason"]),
+        )
+    return {"claim_id": claim_id, **result}
+
+
+
+def change_status(claim_id: str, to_status: str, note: str,
+                  approved_amount_inr: int | None = None,
+                  actor: str = "OPS", notify: bool = True) -> str | None:
+    """Status change: update the claim and append an audit event.
+
+    Transition validity is checked in main.py before this runs. Leaving
+    DOCS_PENDING resets the reminder counters (D5.11) so a claim that comes
+    back to docs-pending gets a fresh 3-reminder / 15-day clock. Ops changes
+    that end in REJECTED/SETTLED also write a customer notification (D5.10);
+    customer decisions pass notify=False because the customer already knows.
+    Returns the new status_updated_at, or None when the claim does not exist.
+    """
+    stamp = now_ist()
+    with session() as conn:
+        row = conn.execute(
+            "SELECT status, policy_no, claim_type FROM claims WHERE claim_id = ?",
+            (claim_id,)).fetchone()
+        if not row:
+            return None
+        from_status = row["status"]
+        reset_counters = from_status == "DOCS_PENDING" and to_status != "DOCS_PENDING"
+        sets = ["status = ?", "status_updated_at = ?"]
+        params: list = [to_status, stamp]
+        if reset_counters:
+            sets += ["reminders_sent = 0", "last_reminder_at = NULL"]
+        if approved_amount_inr is not None:
+            sets.append("approved_amount_inr = ?")
+            params.append(approved_amount_inr)
+        params.append(claim_id)
+        conn.execute(f"UPDATE claims SET {', '.join(sets)} WHERE claim_id = ?", params)
+        conn.execute(
+            "INSERT INTO claim_events (claim_id, event_at, actor, event_type, note, "
+            "from_status, to_status) VALUES (?,?,?,?,?,?,?)",
+            (claim_id, stamp, actor, "STATUS_CHANGED", note, from_status, to_status),
+        )
+        if notify and to_status == "REJECTED":
+            _insert_notification(
+                conn, claim_id, stamp, "CUSTOMER", "REJECTED",
+                "Your claim was rejected after review. Reply to this message if you "
+                "want the decision explained.",
+            )
+        elif notify and to_status == "SETTLED":
+            amount = approved_amount_inr if approved_amount_inr is not None else 0
+            _insert_notification(
+                conn, claim_id, stamp, "CUSTOMER", "SETTLED",
+                f"Your claim was settled. ₹{amount:,} is being paid to you.",
+            )
+    return stamp
+
+
+def _missing_for(conn: sqlite3.Connection, claim_id: str, claim_type: str) -> list[str]:
+    documents = [row["doc_type"] for row in conn.execute(
+        "SELECT doc_type FROM claim_documents WHERE claim_id = ? ORDER BY id",
+        (claim_id,))]
+    return [doc for doc in REQUIRED_DOCUMENTS.get(claim_type, [])
+            if doc not in documents]
+
+
+def run_sla(now: str) -> list[dict]:
+    """B5 on demand: advance reminders, auto-close stale docs-pending claims and
+    flag overdue reviews. Returns the contract's action rows, sorted by claim id.
+    """
+    actions: list[dict] = []
+    with session() as conn:
+        rows = conn.execute(
+            "SELECT claim_id, claim_type, status, status_updated_at, reminders_sent, "
+            "last_reminder_at FROM claims ORDER BY claim_id"
+        ).fetchall()
+        for row in rows:
+            if not row["status_updated_at"]:
+                continue
+            breached = conn.execute(
+                "SELECT 1 FROM claim_events WHERE claim_id = ? AND "
+                "event_type = 'SLA_BREACH' AND event_at >= ?",
+                (row["claim_id"], row["status_updated_at"]),
+            ).fetchone() is not None
+            action = engine.sla_decision(
+                row["status"], row["status_updated_at"], row["reminders_sent"],
+                row["last_reminder_at"], breached, now,
+            )
+            if not action:
+                continue
+            claim_id = row["claim_id"]
+
+            if action == "REMINDER_SENT":
+                conn.execute(
+                    "UPDATE claims SET reminders_sent = reminders_sent + 1, "
+                    "last_reminder_at = ? WHERE claim_id = ?", (now, claim_id))
+                missing = _missing_for(conn, claim_id, row["claim_type"])
+                conn.execute(
+                    "INSERT INTO claim_events (claim_id, event_at, actor, event_type, "
+                    "note) VALUES (?,?,?,?,?)",
+                    (claim_id, now, "SLA_JOB", "REMINDER_SENT",
+                     "Reminder for: " + ", ".join(missing)))
+                _insert_notification(
+                    conn, claim_id, now, "CUSTOMER", "REMINDER",
+                    "We still need: " + ", ".join(missing) + ".")
+            elif action == "AUTO_CLOSED":
+                conn.execute(
+                    "UPDATE claims SET status = 'AUTO_CLOSED', status_updated_at = ? "
+                    "WHERE claim_id = ?", (now, claim_id))
+                conn.execute(
+                    "INSERT INTO claim_events (claim_id, event_at, actor, event_type, "
+                    "note, from_status, to_status) VALUES (?,?,?,?,?,?,?)",
+                    (claim_id, now, "SLA_JOB", "STATUS_CHANGED",
+                     "Three reminders sent and 15 days passed without the documents.",
+                     "DOCS_PENDING", "AUTO_CLOSED"))
+                _insert_notification(
+                    conn, claim_id, now, "CUSTOMER", "AUTO_CLOSED",
+                    "We closed this claim because the documents never arrived. You can "
+                    "file again when you have them.")
+            else:  # SLA_BREACH
+                conn.execute(
+                    "INSERT INTO claim_events (claim_id, event_at, actor, event_type, "
+                    "note) VALUES (?,?,?,?,?)",
+                    (claim_id, now, "SLA_JOB", "SLA_BREACH",
+                     "Waiting more than 48 hours in " + row["status"] + "."))
+                _insert_notification(
+                    conn, claim_id, now, "OPS", "SLA_BREACH",
+                    f"{claim_id} has been in {row['status']} for more than 48 hours.")
+
+            actions.append({"claim_id": claim_id, "action": action})
+    return actions
+

@@ -7,24 +7,180 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header>
-    <h1>ClaimDesk</h1>
-    <p>Customer app · port 3000 · Phase 0 skeleton</p>
+  <header class="topbar">
+    <a class="brand" href="#" id="brand-home" aria-label="ClaimDesk home">
+      <span class="brand-mark">C</span>
+      <span class="brand-text"><strong>ClaimDesk</strong><small>Car insurance claims</small></span>
+    </a>
+    <button id="switch-car" class="btn btn-ghost btn-small hidden">Switch car</button>
   </header>
 
-  <main>
-    <section id="backend-status">
-      <h2>Backend connection</h2>
-      <!-- Populated by app.js: proves this page can talk to the API on port 8000 -->
-      <p id="health">Checking backend…</p>
+  <main class="shell">
+    <div id="offline" class="banner banner-error hidden">
+      We can't reach the claim system right now. Check that the backend is running, then
+      <button id="retry" class="btn btn-ghost btn-small">retry</button>.
+    </div>
+
+    <!-- Entry: the number plate comes first (D2.9) -->
+    <section id="screen-entry" class="screen">
+      <div class="hero">
+        <p class="eyebrow">Car insurance claims</p>
+        <h1>A bump in the road?<br />We'll take it from here.</h1>
+        <p class="lede">Enter your number plate to see your policy, file a claim, and follow it through to payment.</p>
+        <form id="plate-form" class="plate-form" novalidate>
+          <label for="plate">Vehicle registration number</label>
+          <div class="plate-row">
+            <input id="plate" name="plate" type="text" inputmode="text" autocomplete="off"
+                   spellcheck="false" placeholder="KA-03-LM-4321" />
+            <button class="btn btn-primary" type="submit">Find my car</button>
+          </div>
+          <p id="plate-error" class="field-error hidden"></p>
+          <p class="hint">
+            Try <button type="button" class="link sample-plate" data-plate="KA-03-LM-4321">KA-03-LM-4321</button>
+            · expired policy: <button type="button" class="link sample-plate" data-plate="DL-8C-JK-9090">DL-8C-JK-9090</button>
+          </p>
+        </form>
+      </div>
+      <p class="entry-foot">No forms to download. No phone calls to chase. Just your policy and your claims.</p>
     </section>
 
-    <section id="placeholder">
-      <h2>File a claim</h2>
-      <p class="empty-state">Not built yet — arriving in the next phase.</p>
+    <!-- Dashboard: one screen with the customer's actual situation (D2.9) -->
+    <section id="screen-dashboard" class="screen hidden">
+      <div id="policy-summary"></div>
+      <div id="file-cta"></div>
+      <div class="claims-block">
+        <div class="claims-head">
+          <h2>Your claims</h2>
+          <div class="tabs" role="tablist">
+            <button class="tab is-active" data-tab="active" role="tab" aria-selected="true">
+              Active <span id="count-active" class="count"></span>
+            </button>
+            <button class="tab" data-tab="finished" role="tab" aria-selected="false">Finished</button>
+          </div>
+        </div>
+        <div id="claims-list"></div>
+      </div>
+    </section>
+
+    <!-- Filing cascade: one step visible at a time -->
+    <section id="screen-file" class="screen hidden">
+      <div class="subhead">
+        <button id="file-back" class="link">← Back to my claims</button>
+        <h2>File a claim</h2>
+        <p id="file-car" class="muted"></p>
+      </div>
+      <ol id="file-progress" class="steps"></ol>
+      <form id="file-form" class="file-card" novalidate>
+        <div class="step" data-step="1">
+          <h3>Your car</h3>
+          <p class="step-lede">We found this from your number plate. Nothing to re-enter.</p>
+          <div id="car-context" class="context-grid"></div>
+        </div>
+
+        <div class="step hidden" data-step="2">
+          <h3>What happened?</h3>
+          <label for="claim-type">Type of claim</label>
+          <select id="claim-type" required></select>
+          <label for="incident-date">When did it happen?</label>
+          <input id="incident-date" type="date" required />
+          <p id="date-hint" class="hint"></p>
+          <label for="description">Tell us in your own words</label>
+          <textarea id="description" rows="4" required
+            placeholder="For example: I reversed into a pole in the parking lot and the rear bumper cracked."></textarea>
+        </div>
+
+        <div class="step hidden" data-step="3">
+          <h3>Where is the car being repaired?</h3>
+          <p class="step-lede">Choose a garage. Cashless repair is only available at network garages — the rest are reimbursement.</p>
+          <label for="garage">Garage</label>
+          <select id="garage"></select>
+          <div class="declarations">
+            <p class="mini-head">Please confirm</p>
+            <label class="check"><input type="checkbox" id="decl-licence" /> I had a valid driving licence at the time</label>
+            <label class="check"><input type="checkbox" id="decl-alcohol" /> No alcohol or drugs were involved</label>
+            <label class="check"><input type="checkbox" id="decl-commercial" /> The car wasn't being used commercially (taxi or delivery)</label>
+          </div>
+          <label for="cause">What caused the damage?</label>
+          <select id="cause"></select>
+        </div>
+
+        <div class="step hidden" data-step="4">
+          <h3>What documents do you have?</h3>
+          <p class="step-lede">Tick everything you can share now. You can send the rest later, and we'll tell you what's missing when we review it.</p>
+          <div id="doc-list" class="doc-grid"></div>
+        </div>
+
+        <div class="step hidden" data-step="5">
+          <h3 id="estimate-title">What's being repaired?</h3>
+          <p id="estimate-lede" class="step-lede">Add each damaged part with its type and the garage's estimate. The garage can adjust this later.</p>
+          <div id="theft-note" class="note hidden">
+            <strong>Theft claims don't need an itemised estimate.</strong>
+            The payout for a stolen car is a fixed amount based on your car's IDV, minus the ₹1,000 deductible.
+          </div>
+          <div id="estimate-rows"></div>
+          <button type="button" id="add-line" class="btn btn-ghost hidden">+ Add another part</button>
+          <div id="file-summary" class="summary-box"></div>
+        </div>
+
+        <p id="step-error" class="field-error hidden"></p>
+        <div class="wizard-actions">
+          <button type="button" id="step-back" class="btn btn-ghost">Back</button>
+          <button type="button" id="step-next" class="btn btn-primary">Continue</button>
+          <button type="button" id="submit-claim" class="btn btn-primary hidden">Submit claim</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- After submit -->
+    <section id="screen-done" class="screen hidden">
+      <div class="done-card">
+        <div class="done-tick" aria-hidden="true">✓</div>
+        <p class="eyebrow">Claim filed</p>
+        <h1 id="done-id"></h1>
+        <p id="done-status" class="done-status"></p>
+        <div id="done-summary" class="summary-box" style="text-align:left;max-width:460px;margin:0 auto 22px;"></div>
+        <div class="next-steps">
+          <h3>What happens next</h3>
+          <ol id="done-roadmap" class="roadmap"></ol>
+        </div>
+        <div class="done-actions">
+          <button id="done-track" class="btn btn-primary">Track this claim</button>
+          <button id="done-home" class="btn btn-ghost">Back to my claims</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tracking -->
+    <section id="screen-track" class="screen hidden">
+      <button id="track-back" class="link">← Back to my claims</button>
+      <div id="track-head"></div>
+      <div class="track-grid">
+        <div class="track-main">
+          <div id="track-status-card" class="card"></div>
+          <div id="track-docs-panel"></div>
+          <div class="card">
+            <h3>What happens next</h3>
+            <ol id="track-roadmap" class="roadmap"></ol>
+          </div>
+        </div>
+        <aside class="track-side">
+          <div class="card">
+            <h3>Your claim</h3>
+            <dl id="track-meta" class="meta-list"></dl>
+            <div id="track-docs"></div>
+          </div>
+          <div class="card">
+            <h3>History</h3>
+            <div id="track-timeline" class="timeline"></div>
+          </div>
+        </aside>
+      </div>
+      <button id="track-refresh" class="btn btn-ghost btn-small">Refresh</button>
     </section>
   </main>
 
+  <footer class="site-foot">ClaimDesk · a demo claims experience · all data is synthetic</footer>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   <script src="app.js"></script>
 </body>
 </html>

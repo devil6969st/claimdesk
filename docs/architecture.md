@@ -1,4 +1,4 @@
-# Architecture — ClaimDesk (Phase 0 skeleton)
+# Architecture — ClaimDesk (Level 1 complete)
 
 ## Topology
 
@@ -21,15 +21,18 @@ ops/index.html       ──fetch──►  localhost:8000/api/…  ──►  (s
 ```
 claimdesk/
 ├── backend/
-│   ├── main.py            # FastAPI app: health endpoint, SQLite init
-│   ├── db.py              # SQLite connection + schema (claims table, minimal)
+│   ├── main.py            # FastAPI app: health/reset + claim API
+│   ├── db.py              # SQLite connection + schema + claim reads/writes
+│   ├── engine.py          # Level 2 rules: payout maths, flags, R1-R8, SLA
 │   └── claimdesk.db       # SQLite database file (created on first run)
 ├── customer/
-│   ├── index.html        # Customer frontend (skeleton, no functionality)
-│   └── app.js            # Talks to backend, displays backend health/status
+│   ├── index.html        # Customer app: entry, dashboard, filing cascade, tracking
+│   ├── app.js            # All customer behaviour, draft in localStorage
+│   └── style.css
 ├── ops/
-│   ├── index.html        # Ops frontend (skeleton, no functionality)
-│   └── app.js
+│   ├── index.html        # Ops app: queue, filters, claim detail
+│   ├── app.js            # Queue filtering, detail render, status actions
+│   └── style.css
 ├── start-all.bat         # Starts all three servers (Windows)
 ├── docs/
 │   ├── decisions.md      # Decision log — source of truth for decisions
@@ -37,9 +40,46 @@ claimdesk/
 └── README.md             # How to run (3 commands or fewer)
 ```
 
-## Phase 0 scope (this increment)
+## Phase 0 scope (done)
 
 - Three servers running on their own ports.
 - Backend creates and opens a SQLite database; exposes `GET /api/health` (reports DB reachable + row counts).
 - Both frontends fetch `/api/health` on load and display the result — proving frontend ↔ backend wiring works.
-- **No claim functionality yet.** Filing, tracking, queue, filters: all later phases.
+
+## Phase 1 scope (done) — claim API + both UIs, no triage yet
+
+Everything below runs on port 8000; both frontends are built and consume it.
+
+| Method | Path | Purpose |
+| ------ | ---- | ------- |
+| GET | `/api/health` | liveness + row counts |
+| POST | `/api/admin/reset` | restore exact seed data (contract) |
+| GET | `/api/policies?reg_no=` | plate → policy + `active` for today (entry step) |
+| GET | `/api/garages` | filing dropdown (city, network flag) |
+| GET | `/api/claims` | all claims, newest first (ops queue) |
+| GET | `/api/claims?reg_no=` | one vehicle's claims (customer dashboard) |
+| GET | `/api/claims/{claim_id}` | detail: claim, policy, garage, lines, docs, flags, events, `next_statuses` |
+| POST | `/api/claims` | file a claim (contract shape; `claim_id` optional) |
+| PATCH | `/api/claims/{claim_id}` | ops status change + required note + audit event (D4.3); optional `approved_amount_inr`, required on SETTLED when no engine payout exists (D4.6) |
+
+A filed claim is inserted with the `MANUAL_REVIEW` placeholder and triaged in the
+same transaction (D4.2/D5.1), so it appears in the ops queue already carrying its
+engine status, `estimated_payable_inr`, `flags`, `missing_documents` and
+`notifications`.
+
+## Level 2 (done) — triage, outbox, SLA
+
+| Method | Path | Purpose |
+| ------ | ---- | ------- |
+| POST | `/api/admin/run-sla` | B5 job at a given `now`: reminders, auto-close, breach alerts |
+| POST | `/api/claims/{claim_id}/decision` | customer accepts or declines the NCB trade-off (D5.13) |
+
+A filed claim is triaged in the same transaction (`engine.triage`); the response
+carries status, flags, estimated payout, missing docs and notification templates.
+`GET /api/claims/{id}` adds `assessment` (per-line maths) and the outbox rows.
+Seed claims stay as pre-triaged fixtures (D5.3). Still to come: the ops
+maths/SLA/NCB panels and the customer L2 surfaces (D5.14/D5.15).
+
+## Not in this phase
+
+Level 3 (agent, needs PO go-ahead) and the deferred DF.2 outbox panel.

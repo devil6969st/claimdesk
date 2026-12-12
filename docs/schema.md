@@ -102,5 +102,31 @@ API serialization never translate names.
   judge-supplied claim_ids accepted as-is.
 
 ## Not in this phase
-- **notifications outbox table** (B4): arrives with Level 2. The POST /api/claims
-  response includes `notifications`, so the table lands when the triage engine does.
+- Level 3 agent (needs PO go-ahead).
+- The deferred ops surfaces DF.2 (outbox visibility); DF.1/DF.3 and the customer
+  L2 panels are next-session work (D5.14/D5.15). The tables and endpoints they
+  need already exist.
+
+### claim_assessments  (Level 2 maths, one row per claim; D5.2)
+| column   | type    | notes                                                    |
+| -------- | ------- | -------------------------------------------------------- |
+| claim_id | TEXT PK | → claims                                                 |
+| payload  | TEXT    | JSON: rules R1–R8, per-line depreciation, gross, deductible, IDV cap, zero-dep reason, NCB stake, flag reasons |
+
+### notifications  (outbox; B4/D5.10)
+| column     | type    | notes                                                        |
+| ---------- | ------- | ------------------------------------------------------------ |
+| id         | INTEGER PK AUTOINCREMENT |                                  |
+| claim_id   | TEXT FK | → claims                                                     |
+| created_at | TEXT    | IST, no suffix                                               |
+| recipient  | TEXT    | CUSTOMER / OPS                                               |
+| template   | TEXT    | ACK, DOCS_MISSING, APPROVED, NCB_ADVISORY, REMINDER, AUTO_CLOSED, SLA_BREACH, REJECTED, SETTLED |
+| body       | TEXT    | plain-language text; nothing is actually sent                |
+
+## Level 2 (built 2026-12-12)
+- `claims.status`, `estimated_payable_inr` and `triage_reason` are written by
+  `engine.triage()` on filing; seed claims keep their fixture values (D5.3).
+- `POST /api/admin/run-sla` mutates `reminders_sent` / `last_reminder_at` and can
+  set AUTO_CLOSED (B5).
+- Reminder counters reset when a claim leaves DOCS_PENDING (D5.11).
+- Customer NCB decisions use `POST /api/claims/{id}/decision` (D5.13).

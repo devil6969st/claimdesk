@@ -14,6 +14,9 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).parent
+# The kit keeps this script at the kit root with data/ beside it; our vendored
+# copy lives inside backend/data next to the JSONs. Support both layouts.
+DATA = HERE / "data" if (HERE / "data").is_dir() else HERE
 FIELDS = ['status', 'flags', 'estimated_payable_inr', 'missing_documents', 'notifications']
 SORTED = {"flags", "missing_documents"}
 
@@ -38,8 +41,8 @@ def same(field, got, want):
 
 
 def main(base):
-    claims = {c["claim_id"]: c for c in json.load(open(HERE / "data" / "practice_claims.json"))["claims"]}
-    expected = json.load(open(HERE / "data" / "practice_expected.json"))["expected"]
+    claims = {c["claim_id"]: c for c in json.load(open(DATA / "practice_claims.json"))["claims"]}
+    expected = json.load(open(DATA / "practice_expected.json"))["expected"]
     passed = 0
     for exp in expected:
         cid = exp["claim_id"]

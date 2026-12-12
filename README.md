@@ -30,6 +30,12 @@ start-all.bat
 ## Status
 
 - [x] Phase 0: three servers running, frontends wired to backend via /api/health
-- [ ] Level 1: file/track claims, ops queue, real schema, seed data
-- [ ] Level 2: triage engine, payout calculator, notifications, SLA
+- [x] Phase 1: backend claim API — policy lookup, garages, queue/detail, filing,
+      ops status change with audit trail (filed claims appear as MANUAL_REVIEW
+      until the Level 2 engine exists)
+- [x] Level 1: customer + ops UIs built; end-to-end loop verified (file in
+      customer → claim appears in ops queue → ops changes status → customer sees it)
+- [x] Level 2 API: triage engine (R1–R8, payout, flags), notifications outbox,
+      `run-sla` job, customer NCB decision endpoint — `check_practice.py` 7/7
+- [ ] Level 2 UI: ops maths/SLA/NCB panels and customer L2 status treatment
 - [ ] Level 3: agent

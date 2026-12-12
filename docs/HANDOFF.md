@@ -38,7 +38,10 @@ two frontend origins.
 
 The brief has 3 levels: **L1 ship the app (50%)**, **L2 automate triage/payout/
 notifications/SLA (30%)**, **L3 an AI agent (20%)**. L2 must be plain code, no LLM.
-We are mid–Level 1. Full brief: `S:\ACKO\ACKO buildathon\1-Problem-Statement.pdf`
+Level 1 is built end-to-end (backend claim API + both UIs). Level 2's engine,
+outbox, SLA job and decision endpoint are built and pass 7/7 practice claims;
+the L2 UI panels are next.
+Full brief: `S:\ACKO\ACKO buildathon\1-Problem-Statement.pdf`
 and `2-Rules-and-API-Contract.pdf` (ask user permission to read; the rules text
 is also summarized across docs). API contract (mandatory for L2 scoring):
 `POST /api/admin/reset`, `POST /api/claims`, `POST /api/admin/run-sla` —
@@ -54,8 +57,8 @@ claimdesk/
 │   ├── claimdesk.db       # SQLite (gitignored, generated)
 │   └── data/              # vendored kit: policies, garages, seed_claims,
 │                          # practice_claims, practice_expected, check_practice.py
-├── customer/              # skeleton only (index.html, app.js, style.css)
-├── ops/                   # skeleton only
+├── customer/              # full customer app (plate entry, dashboard, filing, tracking)
+├── ops/                   # full ops app (queue, filters, claim detail, status actions)
 ├── docs/                  # ← THE SOURCE OF TRUTH (see §4)
 ├── start-all.bat          # starts all three servers
 └── README.md
@@ -69,11 +72,12 @@ Python 3.14 with fastapi + uvicorn already installed on this machine.
 
 | File                       | What it holds                                        |
 | -------------------------- | ---------------------------------------------------- |
-| `docs/decisions.md`        | Phase 0 architecture decisions D0.1–D0.7 with reasons |
+| `docs/decisions.md`        | All decisions D0.x–D5.x with reasons                 |
 | `docs/customer-flow.md`   | Customer app model: D1.x, D2.x (entry, cascade, tracking) |
 | `docs/ops-flow.md`        | Ops app model: O1.x (queue), O2.x (detail), deferred DF.1–DF.3 |
-| `docs/schema.md`           | Full database schema, all 7 tables, decisions D3.1–D3.6 |
-| `docs/architecture.md`    | Topology, ports, directory layout (Phase 0 version) |
+| `docs/schema.md`           | Full database schema (now 9 tables), decisions D3.x and L2 additions |
+| `docs/architecture.md`    | Topology, ports, directory layout, endpoint list     |
+| `.plans/l2-engine-plan.md` | Full L2 decision record: rules, rejected options, build plan |
 
 Every decision ID (D0.1 … D3.6, O1.x, DF.x) records what was chosen, the
 alternatives rejected, and why. **Do not contradict them without the user's
@@ -114,40 +118,56 @@ claim_events (one table serves customer timeline AND ops audit trail). Computed
 results stored at triage time. Customer-filed claims continue the CL-XXXX
 sequence from the DB max; judge-supplied claim_ids accepted as-is (D3.6).
 
-## 6. Current state (commit eada7d8)
+## 6. Current state (Level 1 + L2 API complete, 2026-12-12)
 
 **Working and verified:**
 - All three servers run on their ports.
 - Schema + seeding from vendored kit JSON (12 policies, 11 garages, 13 claims,
   36 lines, 39 docs, 26 events).
 - `POST /api/admin/reset` restores exact seed data. ✔ verified
-- Data survives a server restart (no reseed on non-empty DB). ✔ verified
-- Both frontend skeletons reach the backend via `/api/health`. ✔ verified
+- Data survives a server restart (no reseed on non-empty DB). ✔ verified again
+  after filing a new claim.
+- Full Level 1 claim API (D4.1): policy-by-plate, garages, claim list scoped or
+  not, detail with children, filing, ops status change with audit.
+- **Level 2 engine built** (`backend/engine.py`, D5.1): payout maths, B2 flags,
+  R1–R8 triage, triage_reason, notification outbox, `POST /api/admin/run-sla`
+  (S1–S3), customer decision endpoint, assessment JSON. ✔
+  `python backend/data/check_practice.py http://localhost:8000` → **7/7 PASS**.
+  SLA verified: 12-12 18:00 gives CL-0111 REMINDER_SENT, CL-0113 AUTO_CLOSED,
+  CL-0115 SLA_BREACH; a second run at the same moment is empty (D5.9); +72h
+  reminds again; +15d closes CL-0114. Decision verified accept→APPROVED and
+  decline→AUTO_CLOSED; settle inherits the estimate (PC-1 → ₹6,750).
+- A customer-filed claim now gets its triaged status (no more MANUAL_REVIEW
+  placeholder) and appears in the ops queue; `PATCH` still enforces the
+  transition map (D4.3) and requires a note.
+- `GET /api/claims/{id}` also returns `assessment` (the stored maths) and
+  `notifications`; `missing_documents` now matches the engine's R3.
+- `PATCH` accepts `approved_amount_inr`, required on SETTLED only when the claim
+  was never assessed (seed claims) (D4.6).
+- **Customer UI built** per docs/customer-flow.md: plate entry/dashboard/filing
+  cascade/tracking. ✔ driven end-to-end in the browser.
+- **Ops UI built** per docs/ops-flow.md: queue, filters, detail, guided status
+  actions, audit trail. ✔ verified end-to-end.
 
-**Not built yet (no code exists for any of these):**
-- Backend API beyond health/reset (no claim list/detail/file/status endpoints).
-- Customer UI beyond the skeleton — full design exists in docs/customer-flow.md.
-- Ops UI beyond the skeleton — full design exists in docs/ops-flow.md.
-- Level 2 engine (triage, payout calculator, notifications outbox, SLA job,
-  `POST /api/claims` + `POST /api/admin/run-sla` contract endpoints).
+**Not built yet (next session):**
+- Ops L2 surfaces: O2.2 maths panel, DF.1 SLA badge/filter, DF.3 NCB panel
+  (D5.14). The data is all in the detail response already.
+- Customer L2 surfaces: full new-status treatment + NCB advisory panel with
+  accept/decline buttons (D5.15).
+- DF.2 outbox visibility (deferred by decision).
 - Level 3 agent (requires PO go-ahead; not started — do not start).
 
 ## 7. What comes next (in order)
 
-1. **Backend claim endpoints** — at minimum: list claims for a reg (dashboard),
-   claim detail (with lines/docs/flags/events), file a claim (customer app +
-   judges' `POST /api/claims`), ops status change + note (audit event).
-   **Open decision the user must make first:** what status a newly filed claim
-   gets before the Level 2 triage engine exists (placeholder like MANUAL_REVIEW
-   vs a RECEIVED status) — ask, don't assume.
-2. **Customer UI** per docs/customer-flow.md → first Level 1 checkbox
-   (file in customer app appears in ops queue).
-3. **Ops UI** per docs/ops-flow.md → second checkbox (ops acts, customer sees).
-4. **README** 3-command run + architecture diagram + API docs → third checkbox.
-5. Then Level 2: read the rules PDF Part A/B with user permission, decide the
-   engine's module layout with the user, implement, run
-   `python backend/data/check_practice.py http://localhost:8000` → target 7/7.
-6. Then the deferred ops items DF.1–DF.3, then Level 3 (only after PO go-ahead).
+1. **UI pass for L2** (D5.14/D5.15): ops maths + SLA badge/filter + NCB panel;
+   customer status copy/roadmap, payout from `estimated_payable_inr`, NCB
+   advisory panel wired to `POST /api/claims/{id}/decision`.
+2. Level 3 (only after PO go-ahead).
+3. **README** 3-command run + architecture diagram + API docs — still skeletal.
+
+Also outstanding for submission: `PRODUCT_NOTE.md` (deadline 11:30), the public
+repo push (never squash/rebase/force-push), the decision log, and the exported,
+unedited OpenCode session logs.
 
 ## 8. Gotchas
 
@@ -155,8 +175,10 @@ sequence from the DB max; judge-supplied claim_ids accepted as-is (D3.6).
   write a temp .py file under `C:\Users\shank\AppData\Local\Temp\opencode\` and
   run it instead.
 - The SQLite `claims.estimated_payable_inr` / `triage_reason` / `claim_flags`
-  are NULL/empty on seed claims — that's correct; seed JSON has no triage
-  output. Only Level 2 fills them for new claims.
+  are NULL/empty on seed claims — that's correct and deliberate (D5.3). Only
+  newly filed claims are assessed.
+- The engine receives same-policy history only; callers must filter by policy
+  before calling `engine.triage` (db.create_claim does).
 - `zero_dep_addon` / `network` / booleans are stored as INTEGER 0/1.
 - Timestamps are IST strings with no timezone suffix — keep that convention.
 - The judges' hidden claims differ from practice claims; nothing may be
