@@ -47,3 +47,9 @@ Not in scope: login/roles, analytics dashboard, file uploads.
   (→ REJECTED, customer finally notified — the only path where the customer is
   told) or 'Override — send to manual review' when ops disagrees with the engine.
   Rejection is an explicit human decision with a paper trail (playbook B4).
+
+## Explicitly deferred — decide before/at Level 2, not needed for minimum working ops app
+- **DF.1 SLA breach surfacing** in the ops UI (queue badge/filter vs dedicated panel).
+  The SLA job itself is Level 2; the UI treatment can wait.
+- **DF.2 Notification outbox visibility** in the ops UI (per-claim section vs page).
+- **DF.3 NCB advisory treatment** in the ops UI (special panel vs plain status).
