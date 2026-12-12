@@ -16,6 +16,10 @@ Technical JSON names stay in the API/database; the UI speaks plain language.
 
 ## Steps: 5 screens, one visible at a time, mobile-friendly
 
+### Entry — "How can we help?"
+- Two options: **File a claim** → enters the 5-step cascade below.
+  **Track a claim** → the tracking flow (see next section). (D2.4)
+
 ### Step 1 — "Find your policy"
 - Customer **types** policy number + vehicle registration number (brief requires both as identification).
 - Instant validation against the policies table; on match, greet: name, car, reg no.
@@ -60,6 +64,16 @@ Technical JSON names stay in the API/database; the UI speaks plain language.
 - Confirmation screen: generated claim ID, what happens next, and the list of
   missing documents (computed per claim type), plus a payout estimate in plain language.
 
+### Track claim flow (from the entry screen)
+- **Finding the claim:** customer enters policy number + reg number (same
+  identification as filing — one mental model). We list all claims on that
+  policy, newest first; customer picks one. (D2.5)
+- **Tracking screen:** current status in plain words + payout estimate at top;
+  a fixed-order "what happens next" roadmap of remaining steps; then the event
+  history as a vertical timeline (same events table ops reads). (D2.6)
+- **If DOCS_PENDING:** the missing documents show prominently as a "we still
+  need from you" panel — the one actionable thing that unblocks the payout. (D2.7)
+
 ## Decision index
 - D1.1 Typed policy lookup over dropdown — realism; brief requires number + reg.
 - D1.2 Garage ordering from reg-plate state code → city mapping — user's call;
@@ -78,3 +92,12 @@ Technical JSON names stay in the API/database; the UI speaks plain language.
   storage anyway); backend draft claim (endpoints the judges' contract never asks
   for — extra surface at freeze).
 - D2.3 Clickable progress bar: past steps jump back, future steps locked.
+- D2.4 Entry screen with two choices — File a claim / Track a claim — before the
+  cascade starts. The brief requires both flows in the customer app.
+- D2.5 Tracking identifies the customer by policy number + reg, lists their claims,
+  newest first — people lose claim IDs, not policy numbers; multi-claim customers
+  (MP-1008 has 2) see everything at once.
+- D2.6 Tracking screen = plain-words status + payout estimate, "what happens next"
+  roadmap, event timeline. Brief explicitly demands "what happens next".
+- D2.7 Missing documents get a prominent panel when DOCS_PENDING — it's the
+  customer's main actionable item.
