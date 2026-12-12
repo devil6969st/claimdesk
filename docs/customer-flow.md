@@ -3,7 +3,18 @@
 Source of truth for what the customer enters when filing a claim, in human terms.
 Technical JSON names stay in the API/database; the UI speaks plain language.
 
-## Flow: 4 steps, one screen each, mobile-friendly
+## Flow shape: a cascade (D2.0)
+
+- **One HTML file, one step visible at a time.** The customer never sees a long
+  scrolling form; each screen holds only a few closely related things, and the next
+  part of the pipeline appears only when the current one is completed.
+- **5 steps** (below). Progress bar at the top: past steps clickable to jump back
+  and edit, future steps visible but not clickable. (D2.3)
+- **Draft state lives in browser localStorage** (D2.2): every step's answers are
+  saved as the customer proceeds; survives refresh, back-navigation and accidental
+  tab close; never leaves the browser until final submit; cleared after submission.
+
+## Steps: 5 screens, one visible at a time, mobile-friendly
 
 ### Step 1 — "Find your policy"
 - Customer **types** policy number + vehicle registration number (brief requires both as identification).
@@ -56,3 +67,14 @@ Technical JSON names stay in the API/database; the UI speaks plain language.
 - D1.3 Hide estimate for theft — fixed payout rule; internal `total` line keeps API shape.
 - D1.4 Six causes including mechanical failure — honest UI; exclusion M-6 must be reachable.
 - D1.5 Declarations merged into garage step — one screen fewer, less context-switching.
+
+## Cascade decisions (round 2)
+- D2.0 Single HTML file, one step visible at a time — user's call. The cascade is
+  experienced as a flow of screens, not a scrolling form; technically one file.
+- D2.1 Five steps: find policy → what happened → car + garage (+declarations, cause)
+  → documents → estimate. Documents and estimate stay separate pages.
+- D2.2 Draft persisted in browser localStorage between steps; cleared on submit.
+  Rejected: URL params (ugly, leaks into history, lost on refresh without extra
+  storage anyway); backend draft claim (endpoints the judges' contract never asks
+  for — extra surface at freeze).
+- D2.3 Clickable progress bar: past steps jump back, future steps locked.
