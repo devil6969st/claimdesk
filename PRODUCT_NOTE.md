@@ -1,6 +1,6 @@
 # Product note: ClaimDesk
 
-**Name:** _fill in_
+**Name:** Shankaraditya Kompella
 
 ## 1. Who I'm building for
 
