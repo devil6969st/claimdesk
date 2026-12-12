@@ -1,7 +1,8 @@
-"""ClaimDesk backend — Phase 0 skeleton.
+"""ClaimDesk backend — FastAPI app on port 8000.
 
-FastAPI app on port 8000. Owns the SQLite database (the only process that touches it).
-No claim functionality yet — only a health endpoint proving the wiring works.
+Owns the SQLite database (the only process that touches it).
+Endpoints so far: health, admin/reset (Level 1 done-criteria + API contract).
+Claim endpoints arrive in the next increments.
 """
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,11 +23,18 @@ app.add_middleware(
 
 @app.on_event("startup")
 def startup() -> None:
-    """Create the SQLite database and its minimal schema on first run."""
+    """Create the schema; seed from the kit JSON if the DB is empty."""
     db.init()
 
 
 @app.get("/api/health")
 def health() -> dict:
-    """Liveness + DB check. Both frontends call this on load (Phase 0 wiring proof)."""
+    """Liveness + DB state. Both frontends call this on load."""
     return {"status": "ok", "database": db.health()}
+
+
+@app.post("/api/admin/reset")
+def reset() -> dict:
+    """Restore the database to exactly the seed data (API contract, Part C)."""
+    db.reset()
+    return {"status": "reset", "database": db.health()}
