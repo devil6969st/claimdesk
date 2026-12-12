@@ -8,29 +8,40 @@ Technical JSON names stay in the API/database; the UI speaks plain language.
 - **One HTML file, one step visible at a time.** The customer never sees a long
   scrolling form; each screen holds only a few closely related things, and the next
   part of the pipeline appears only when the current one is completed.
-- **5 steps** (below). Progress bar at the top: past steps clickable to jump back
-  and edit, future steps visible but not clickable. (D2.3)
 - **Draft state lives in browser localStorage** (D2.2): every step's answers are
   saved as the customer proceeds; survives refresh, back-navigation and accidental
   tab close; never leaves the browser until final submit; cleared after submission.
 
-## Steps: 5 screens, one visible at a time, mobile-friendly
+## Entry: the number plate first (D2.9)
+
+The plate is **step 0 for the whole app**, before any File/Track choice:
+
+1. Customer enters the vehicle registration number (normalized: case, spaces,
+   dashes ignored). Reg → policy(s) automatically (the policy belongs to the
+   vehicle — D2.8).
+2. On match: **one dashboard screen** (not an abstract menu) showing:
+   - "Your car + policy" summary (holder name, make/model, policy dates, active or not).
+   - **Claims currently in progress** — compact cards: a progress-bar-style stage
+     indicator, the current stage in plain words, minimal info. Clicking a card
+     opens the full tracking screen (below).
+   - **File a new claim** button.
+   - The claims list has **two tabs: Active / Finished**. Finished claims show
+     their money state — paid / not paid / yet to pay. (D2.10)
+   - **Expired/inactive policy → filing is blocked at entry** with a plain-words
+     reason ("Your policy ended on 27 Nov 2026 — claims can only be filed for
+     incidents during the policy period"). The M-7 rule surfaced as UX, so the
+     customer never files a doomed claim. (D2.11)
+
+## Filing: 5 screens, one visible at a time, mobile-friendly
 
 ### Entry — "How can we help?"
 - Two options: **File a claim** → enters the 5-step cascade below.
   **Track a claim** → the tracking flow (see next section). (D2.4)
 
-### Step 1 — "Find your policy"  → now "Your car" (revised, D2.8)
-- Customer **types only the vehicle registration number** — the vehicle has the
-  policy, not the customer (user insight). Reg → policy → claims automatically.
-- Input normalized (case-insensitive, spaces/dashes ignored) so formatting typos
-  don't fail the lookup.
-- On match, greet: name, car, reg no. If a reg ever maps to multiple policy years,
-  show a policy picker (never happens in the seed data; graceful fallback only).
-- **Decision (supersedes D1.1's two-field lookup):** reg-only, everywhere.
-  Rejected: policy number + reg (brief's literal wording) — the reg is on the car
-  itself, one field beats two on a bad day; policy number is kept available but
-  never demanded.
+### Step 1 — "Your car" (already known from the plate — D2.9)
+- The plate entered at entry identifies the policy; step 1 confirms it back:
+  name, car, reg no, policy dates. The cascade starts from this known context,
+  no re-entry of the reg number.
 
 ### Step 2 — "What happened?"
 - Claim type dropdown: Accident / Theft / Flood / Broken glass.
@@ -68,13 +79,12 @@ Technical JSON names stay in the API/database; the UI speaks plain language.
 - Confirmation screen: generated claim ID, what happens next, and the list of
   missing documents (computed per claim type), plus a payout estimate in plain language.
 
-### Track claim flow (from the entry screen)
-- **Finding the claim:** customer enters the vehicle registration number — one
-  field, same identification as filing (D2.8). We list all claims on that
-  vehicle's policy, newest first; customer picks one.
-- **Tracking screen:** current status in plain words + payout estimate at top;
-  a fixed-order "what happens next" roadmap of remaining steps; then the event
-  history as a vertical timeline (same events table ops reads). (D2.6)
+### Tracking screen (opened by clicking a claim card on the dashboard)
+- Active and finished claims both open the same tracking screen; the Finished
+  tab's entries show their money state (paid / not paid / yet to pay).
+- Current status in plain words + payout estimate at top; a fixed-order
+  "what happens next" roadmap of remaining steps (empty for finished claims);
+  then the event history as a vertical timeline (same events table ops reads).
 - **If DOCS_PENDING:** the missing documents show prominently as a "we still
   need from you" panel — the one actionable thing that unblocks the payout. (D2.7)
 
@@ -109,3 +119,14 @@ Technical JSON names stay in the API/database; the UI speaks plain language.
   (supersedes D1.1's policy-number+reg entry). Reason: the policy belongs to the
   vehicle, not the customer — the reg is on the car, one field beats two.
   Input normalized for typos; multi-policy fallback is a picker, if ever needed.
+- D2.9 The plate comes first (step 0), before any File/Track choice. After
+  validation the customer lands on **one dashboard**: car + policy summary,
+  in-progress claims as compact cards (stage progress bar, plain-words stage,
+  minimal info; click for the full tracking screen), and a File-a-claim button.
+  No abstract menu — the customer sees their actual situation and acts on it.
+- D2.10 The dashboard's claim list has two tabs: **Active** (pending/in review)
+  and **Finished** (settled/rejected/auto-closed), finished entries showing
+  paid / not paid / yet-to-pay state.
+- D2.11 Expired or inactive policy blocks filing at entry with a plain-words
+  reason (M-7 surfaced as UX) — the customer never spends time on a claim that
+  triage would reject via R1.
