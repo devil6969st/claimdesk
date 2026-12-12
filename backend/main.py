@@ -146,6 +146,19 @@ def get_policy(reg_no: str = Query(..., min_length=1)) -> dict:
     }
 
 
+@app.get("/api/customers")
+def get_customer(name: str = Query(..., min_length=1)) -> dict:
+    """Demo login by holder name: every policy plus every claim (D6.6).
+
+    Additive to the contract; the ops app and the claim endpoints are
+    unchanged. There is no password or token: the name is a lookup key (D6.2).
+    """
+    portfolio = db.find_customer(name)
+    if not portfolio:
+        raise HTTPException(404, "No policies found for that name.")
+    return portfolio
+
+
 @app.get("/api/garages")
 def get_garages() -> dict:
     """Garage choices for the filing form, with city and cashless (network) flag."""

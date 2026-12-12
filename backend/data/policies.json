@@ -192,6 +192,38 @@
       "zero_dep_addon": false,
       "ncb_percent": 0,
       "base_od_premium_inr": 13000
+    },
+    {
+      "policy_no": "MP-1013",
+      "holder_first_name": "Neha",
+      "city": "Bengaluru",
+      "vehicle": {
+        "make_model": "Hyundai Venue",
+        "reg_no": "KA-03-NB-8801",
+        "first_registration_date": "2025-11-15"
+      },
+      "idv_inr": 850000,
+      "start_date": "2026-09-01",
+      "end_date": "2027-08-31",
+      "zero_dep_addon": true,
+      "ncb_percent": 20,
+      "base_od_premium_inr": 17000
+    },
+    {
+      "policy_no": "MP-1014",
+      "holder_first_name": "Priyanka",
+      "city": "Kolkata",
+      "vehicle": {
+        "make_model": "Maruti Swift",
+        "reg_no": "WB-06-AB-3344",
+        "first_registration_date": "2019-03-12"
+      },
+      "idv_inr": 350000,
+      "start_date": "2025-10-01",
+      "end_date": "2026-09-30",
+      "zero_dep_addon": false,
+      "ncb_percent": 35,
+      "base_od_premium_inr": 7500
     }
   ]
 }

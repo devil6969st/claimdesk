@@ -5,7 +5,8 @@
    ============================================================ */
 
 const API = "http://localhost:8000";
-const PLATE_KEY = "claimdesk.plate";
+const NAME_KEY = "claimdesk.name";
+const POLICY_KEY = "claimdesk.policy_no";
 const DRAFT_PREFIX = "claimdesk.draft.";
 
 const FINISHED = new Set(["SETTLED", "REJECTED", "AUTO_CLOSED"]);
@@ -130,6 +131,9 @@ const STATE_CITY = {
 };
 
 const state = {
+  name: null,
+  policies: [],
+  allClaims: [],
   policy: null,
   today: null,
   active: false,
@@ -250,7 +254,7 @@ function showScreen(name) {
     const el = $(`#screen-${screen}`);
     if (el) el.classList.toggle("hidden", screen !== name);
   });
-  $("#switch-car").classList.toggle("hidden", !state.policy);
+  $("#car-picker").classList.toggle("hidden", !state.policy);
   window.scrollTo({ top: 0, behavior: "auto" });
 }
 
@@ -258,7 +262,7 @@ function setOffline(isOffline) {
   $("#offline").classList.toggle("hidden", !isOffline);
 }
 
-/* ---------- entry ---------- */
+/* ---------- entry + portfolio ---------- */
 
 async function init() {
   try {
@@ -269,35 +273,90 @@ async function init() {
     showScreen("entry");
     return;
   }
-  const stored = localStorage.getItem(PLATE_KEY);
+  const stored = localStorage.getItem(NAME_KEY);
   if (stored) {
     try {
-      await loadDashboard(stored);
+      await loadCustomer(stored);
       return;
     } catch {
-      localStorage.removeItem(PLATE_KEY);
+      localStorage.removeItem(NAME_KEY);
+      localStorage.removeItem(POLICY_KEY);
     }
   }
   showScreen("entry");
 }
 
-async function loadDashboard(plate) {
-  const lookup = await api(`/api/policies?reg_no=${encodeURIComponent(plate)}`);
-  state.policy = lookup.policy;
-  state.today = lookup.today;
-  state.active = lookup.active;
-  const reg = state.policy.vehicle.reg_no;
-  const list = await api(`/api/claims?reg_no=${encodeURIComponent(reg)}`);
-  state.claims = list.claims || [];
-  localStorage.setItem(PLATE_KEY, reg);
+function carLabel(item) {
+  const p = item.policy;
+  const suffix = item.active ? "" : " · policy ended";
+  return `${p.vehicle.make_model} · ${p.vehicle.reg_no} · ${p.policy_no}${suffix}`;
+}
+
+function renderCarSelect() {
+  const select = $("#car-select");
+  select.innerHTML = state.policies.map((item) =>
+    `<option value="${esc(item.policy.policy_no)}">${esc(carLabel(item))}</option>`).join("");
+  if (state.policy) select.value = state.policy.policy_no;
+  $("#greeting").textContent = state.name ? `Hi, ${state.name} ·` : "";
+}
+
+function clearDraft() {
+  if (state.draft) {
+    localStorage.removeItem(draftKey());
+    state.draft = null;
+  }
+}
+
+function applyPolicy(policyNo, { resetTab = true } = {}) {
+  const item = state.policies.find((entry) => entry.policy.policy_no === policyNo)
+    || state.policies[0];
+  if (!item) return false;
+  const changed = state.policy && state.policy.policy_no !== item.policy.policy_no;
+  if (changed) clearDraft();
+  state.policy = item.policy;
+  state.active = item.active;
+  state.claims = state.allClaims.filter((claim) => claim.policy_no === item.policy.policy_no);
+  if (resetTab) state.tab = "active";
+  localStorage.setItem(POLICY_KEY, item.policy.policy_no);
+  renderCarSelect();
+  return true;
+}
+
+async function loadCustomer(name) {
+  const data = await api(`/api/customers?name=${encodeURIComponent(name)}`);
+  state.name = data.customer.name;
+  state.today = data.today;
+  state.policies = data.policies || [];
+  state.allClaims = data.claims || [];
+  localStorage.setItem(NAME_KEY, state.name);
+  if (!state.policies.length) throw new Error("No policies found for that name.");
+  const stored = localStorage.getItem(POLICY_KEY);
+  const wanted = state.policies.some((item) => item.policy.policy_no === stored)
+    ? stored : state.policies[0].policy.policy_no;
+  applyPolicy(wanted);
   renderDashboard();
   showScreen("dashboard");
 }
 
 async function refreshClaims() {
-  if (!state.policy) return;
-  const list = await api(`/api/claims?reg_no=${encodeURIComponent(state.policy.vehicle.reg_no)}`);
-  state.claims = list.claims || [];
+  if (!state.name) return;
+  const data = await api(`/api/customers?name=${encodeURIComponent(state.name)}`);
+  state.today = data.today;
+  state.policies = data.policies || [];
+  state.allClaims = data.claims || [];
+  const current = state.policy?.policy_no;
+  const wanted = state.policies.some((item) => item.policy.policy_no === current)
+    ? current
+    : state.policies[0]?.policy.policy_no;
+  if (!wanted) {
+    state.policy = null;
+    state.claims = [];
+    return;
+  }
+  state.policy = state.policies.find((item) => item.policy.policy_no === wanted).policy;
+  state.active = state.policies.find((item) => item.policy.policy_no === wanted).active;
+  state.claims = state.allClaims.filter((claim) => claim.policy_no === wanted);
+  renderCarSelect();
 }
 
 function renderDashboard() {
@@ -782,7 +841,7 @@ async function submitClaim() {
 async function renderDone(claimId) {
   $("#done-id").textContent = claimId;
   $("#done-status").textContent =
-    "Your claim is with our claims team. We'll update this page as it moves.";
+    "Your claim is in. We're assessing it and will update this page as it moves.";
   $("#done-roadmap").innerHTML = roadmapMarkup("MANUAL_REVIEW");
   $("#done-summary").innerHTML = "";
   $("#done-track").onclick = () => openTracking(claimId);
@@ -791,11 +850,20 @@ async function renderDone(claimId) {
   try {
     const detail = await api(`/api/claims/${encodeURIComponent(claimId)}`);
     const claim = detail.claim;
+    $("#done-status").textContent = STATUS_HELP[claim.status]
+      || "Your claim is in. We'll update this page as it moves.";
+    $("#done-roadmap").innerHTML = roadmapMarkup(claim.status);
     const missing = detail.missing_documents || [];
-    const payoutLine = claim.claim_type === "theft"
-      ? `<div class="summary-line total"><span>Payout basis (IDV − ₹1,000)</span>
-           <span>${money(Math.max(0, (detail.policy.idv_inr || 0) - 1000))}</span></div>`
-      : `<div class="summary-line total"><span>Payout</span><span>Confirmed after review</span></div>`;
+    let payoutLine;
+    if (claim.claim_type === "theft") {
+      payoutLine = `<div class="summary-line total"><span>Payout basis (IDV − ₹1,000)</span>
+           <span>${money(Math.max(0, (detail.policy.idv_inr || 0) - 1000))}</span></div>`;
+    } else if (claim.estimated_payable_inr != null) {
+      payoutLine = `<div class="summary-line total"><span>Estimated payout</span>
+           <span>${money(claim.estimated_payable_inr)}</span></div>`;
+    } else {
+      payoutLine = `<div class="summary-line total"><span>Payout</span><span>Confirmed after review</span></div>`;
+    }
     $("#done-summary").innerHTML = `
       <h4>What we still need</h4>
       ${missing.length
@@ -982,30 +1050,31 @@ async function goDashboard() {
 
 /* ---------- wiring ---------- */
 
-$("#plate-form").addEventListener("submit", async (event) => {
+$("#name-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const plate = $("#plate").value.trim();
-  const errorEl = $("#plate-error");
+  const name = $("#customer-name").value.trim();
+  const errorEl = $("#name-error");
   errorEl.classList.add("hidden");
-  if (!plate) {
-    errorEl.textContent = "Enter your vehicle registration number.";
+  if (!name) {
+    errorEl.textContent = "Enter your name to continue.";
     errorEl.classList.remove("hidden");
     return;
   }
   try {
-    await loadDashboard(plate);
+    localStorage.removeItem(POLICY_KEY);
+    await loadCustomer(name);
   } catch (err) {
-    errorEl.textContent = err.message.includes("No policy")
-      ? "We couldn't find a policy for that registration number. Check the plate and try again."
+    errorEl.textContent = err.message.includes("No policies")
+      ? "We couldn't find any policies for that name. Check the spelling and try again."
       : err.message;
     errorEl.classList.remove("hidden");
   }
 });
 
-$$(".sample-plate").forEach((button) => {
+$$(".sample-name").forEach((button) => {
   button.addEventListener("click", () => {
-    $("#plate").value = button.dataset.plate;
-    $("#plate-form").requestSubmit();
+    $("#customer-name").value = button.dataset.name;
+    $("#name-form").requestSubmit();
   });
 });
 
@@ -1014,14 +1083,25 @@ $("#brand-home").addEventListener("click", (event) => {
   showScreen(state.policy ? "dashboard" : "entry");
 });
 
-$("#switch-car").addEventListener("click", () => {
-  localStorage.removeItem(PLATE_KEY);
+$("#car-select").addEventListener("change", () => {
+  if (!applyPolicy($("#car-select").value)) return;
+  renderDashboard();
+  showScreen("dashboard");
+});
+
+$("#switch-customer").addEventListener("click", () => {
+  clearDraft();
+  localStorage.removeItem(NAME_KEY);
+  localStorage.removeItem(POLICY_KEY);
+  state.name = null;
+  state.policies = [];
+  state.allClaims = [];
   state.policy = null;
   state.claims = [];
   state.detail = null;
-  $("#plate").value = "";
+  $("#customer-name").value = "";
   showScreen("entry");
-  $("#plate").focus();
+  $("#customer-name").focus();
 });
 
 $("#retry").addEventListener("click", init);

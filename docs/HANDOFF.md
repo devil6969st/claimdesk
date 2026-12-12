@@ -78,6 +78,7 @@ Python 3.14 with fastapi + uvicorn already installed on this machine.
 | `docs/schema.md`           | Full database schema (now 9 tables), decisions D3.x and L2 additions |
 | `docs/architecture.md`    | Topology, ports, directory layout, endpoint list     |
 | `.plans/l2-engine-plan.md` | Full L2 decision record: rules, rejected options, build plan |
+| `.plans/name-login-plan.md` | D6 login + car selector record: options, API shape, build plan |
 
 Every decision ID (D0.1 … D3.6, O1.x, DF.x) records what was chosen, the
 alternatives rejected, and why. **Do not contradict them without the user's
@@ -87,14 +88,17 @@ line to the relevant doc, never silently edit history.
 ## 5. Decisions in one paragraph each
 
 **Customer app:** one HTML file, cascade of screens shown one at a time
-(D2.0/D2.1). Entry = type the number plate, normalized for typos (D2.8/D2.9) →
-dashboard: car+policy summary, Active/Finished claims tabs (finished shows paid /
-not paid / yet to pay, D2.10), compact in-progress cards (stage progress bar,
-click → full tracking screen), File-a-claim button. Expired policy blocks filing
-at entry with plain-words reason (D2.11). Filing = 5 steps (car context → what
-happened → car/garage + declarations + 6-option cause → documents → estimate),
-progress bar, localStorage draft cleared on submit (D2.2/D2.3). Theft hides the
-estimate step (D1.3); garage dropdown ordered by reg-state→city mapping
+(D2.0/D2.1). Entry = type your **first name** (demo login, no password; D6.1/D6.2)
+→ `GET /api/customers?name=` returns every policy and claim → a "Your car"
+dropdown in the header switches between cars (D6.5/D6.6) → dashboard: car+policy
+summary, Active/Finished claims tabs (finished shows paid / not paid / yet to pay,
+D2.10), compact in-progress cards (stage progress bar, click → full tracking
+screen), File-a-claim button. Expired policy blocks filing with plain-words reason
+(D2.11) but stays selectable for tracking (D6.8). Filing = 5 steps (car context →
+what happened → car/garage + declarations + 6-option cause → documents →
+estimate), progress bar, localStorage draft cleared on submit and on switching car
+or customer (D2.2/D2.3/D6.9). Theft hides the estimate step (D1.3); garage
+dropdown ordered by reg-state→city mapping
 (KA→Bengaluru, MH→Pune, TS→Hyderabad, TN→Chennai, DL→Delhi, WB→Kolkata,
 RJ→Jaipur, GJ→Ahmedabad, KL→Kochi; D1.2). Tracking screen = plain-words status +
 payout estimate, "what happens next" roadmap, event timeline, prominent
@@ -118,12 +122,12 @@ claim_events (one table serves customer timeline AND ops audit trail). Computed
 results stored at triage time. Customer-filed claims continue the CL-XXXX
 sequence from the DB max; judge-supplied claim_ids accepted as-is (D3.6).
 
-## 6. Current state (Level 1 + L2 API complete, 2026-12-12)
+## 6. Current state (Level 1 + L2 API + name login, 2026-12-12)
 
 **Working and verified:**
 - All three servers run on their ports.
-- Schema + seeding from vendored kit JSON (12 policies, 11 garages, 13 claims,
-  36 lines, 39 docs, 26 events).
+- Schema + seeding from vendored kit JSON (14 policies — 12 kit + 2 added for the
+  login demo, 11 garages, 13 claims, 36 lines, 39 docs, 26 events).
 - `POST /api/admin/reset` restores exact seed data. ✔ verified
 - Data survives a server restart (no reseed on non-empty DB). ✔ verified again
   after filing a new claim.
@@ -144,10 +148,17 @@ sequence from the DB max; judge-supplied claim_ids accepted as-is (D3.6).
   `notifications`; `missing_documents` now matches the engine's R3.
 - `PATCH` accepts `approved_amount_inr`, required on SETTLED only when the claim
   was never assessed (seed claims) (D4.6).
-- **Customer UI built** per docs/customer-flow.md: plate entry/dashboard/filing
-  cascade/tracking. ✔ driven end-to-end in the browser.
+- **Customer UI** per docs/customer-flow.md, now with the D6 login: name-only
+  demo login → `GET /api/customers?name=` → "Your car" dropdown of every policy
+  → the existing dashboard/filing cascade/tracking per selected car. ✔ browser
+  verified: `neha` shows Baleno + Venue; Venue starts with no claims; Priyanka
+  shows Creta (active) and Swift (expired, filing blocked); Rohit's single
+  expired car is preselected; unknown name gives a plain error; refresh keeps the
+  session; switching customer mid-draft clears the draft; a claim filed on the
+  new Venue (CL-0117) came back FAST_TRACK_APPROVED ₹11,000 and appeared in ops.
 - **Ops UI built** per docs/ops-flow.md: queue, filters, detail, guided status
-  actions, audit trail. ✔ verified end-to-end.
+  actions, audit trail. ✔ verified end-to-end (15 claims after the two new
+  customer claims; queue unaffected by the login change).
 
 **Not built yet (next session):**
 - Ops L2 surfaces: O2.2 maths panel, DF.1 SLA badge/filter, DF.3 NCB panel
@@ -164,7 +175,6 @@ sequence from the DB max; judge-supplied claim_ids accepted as-is (D3.6).
    advisory panel wired to `POST /api/claims/{id}/decision`.
 2. Level 3 (only after PO go-ahead).
 3. **README** 3-command run + architecture diagram + API docs — still skeletal.
-
 Also outstanding for submission: `PRODUCT_NOTE.md` (deadline 11:30), the public
 repo push (never squash/rebase/force-push), the decision log, and the exported,
 unedited OpenCode session logs.
@@ -183,4 +193,12 @@ unedited OpenCode session logs.
 - Timestamps are IST strings with no timezone suffix — keep that convention.
 - The judges' hidden claims differ from practice claims; nothing may be
   hard-coded to pass practice cases.
+- The customer login is **not authentication** (D6.2): `GET /api/customers?name=`
+  returns everything for a first name. Two different people with the same first
+  name would merge (D6.4) — acceptable for the demo, documented in the plan.
+- The customer app keys the session on `claimdesk.name` and
+  `claimdesk.policy_no`; a stale plate key (`claimdesk.plate`) may linger in
+  browsers from before D6 and is simply ignored.
+- `GET /api/policies?reg_no=` still works and is used by tests/`check_practice`
+  flows; don't delete it just because the UI stopped using it.
 - Budget: $20 LLM credit total for the day (OpenCode + any app LLM calls in L3).

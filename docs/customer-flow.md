@@ -12,14 +12,19 @@ Technical JSON names stay in the API/database; the UI speaks plain language.
   saved as the customer proceeds; survives refresh, back-navigation and accidental
   tab close; never leaves the browser until final submit; cleared after submission.
 
-## Entry: the number plate first (D2.9)
+## Entry: log in by name (D6.1 — supersedes D2.4/D2.8/D2.9)
 
-The plate is **step 0 for the whole app**, before any File/Track choice:
+The customer types her **name** (normalised: case and extra spaces ignored). The
+app then shows every policy she holds:
 
-1. Customer enters the vehicle registration number (normalized: case, spaces,
-   dashes ignored). Reg → policy(s) automatically (the policy belongs to the
-   vehicle — D2.8).
-2. On match: **one dashboard screen** (not an abstract menu) showing:
+1. `GET /api/customers?name=` returns the customer, all their policies and all
+   their claims in one payload (D6.6). There is no password: the UI says "Demo
+   login — no password" (D6.2). Same first name = same customer (D6.4).
+2. After login the header carries a **"Your car" dropdown** listing every
+   policy by car model, registration and policy number, with "policy ended"
+   appended when expired (D6.5/D6.8). Selecting a car swaps the dashboard below
+   it — a card portfolio screen does not exist.
+3. The dashboard is the existing one, per selected car (D6.10):
    - "Your car + policy" summary (holder name, make/model, policy dates, active or not).
    - **Claims currently in progress** — compact cards: a progress-bar-style stage
      indicator, the current stage in plain words, minimal info. Clicking a card
@@ -31,15 +36,18 @@ The plate is **step 0 for the whole app**, before any File/Track choice:
      reason ("Your policy ended on 27 Nov 2026 — claims can only be filed for
      incidents during the policy period"). The M-7 rule surfaced as UX, so the
      customer never files a doomed claim. (D2.11)
+4. "Switch customer" clears the name, the selected policy and any filing draft,
+   and returns to the login screen. Refreshing keeps the customer and car
+   (localStorage; D6.3). Switching car mid-draft also clears the draft (D6.9).
 
 ## Filing: 5 screens, one visible at a time, mobile-friendly
 
-### Entry — "How can we help?"
-- Two options: **File a claim** → enters the 5-step cascade below.
-  **Track a claim** → the tracking flow (see next section). (D2.4)
+### Entry
+- The File/Track choice is gone (D2.4 superseded): filing starts from the
+  selected car's **File a new claim** button; tracking is opening a claim card.
 
-### Step 1 — "Your car" (already known from the plate — D2.9)
-- The plate entered at entry identifies the policy; step 1 confirms it back:
+### Step 1 — "Your car" (already known from the selected policy — D6.5)
+- The dropdown selection identifies the policy; step 1 confirms it back:
   name, car, reg no, policy dates. The cascade starts from this known context,
   no re-entry of the reg number.
 
@@ -130,3 +138,28 @@ The plate is **step 0 for the whole app**, before any File/Track choice:
 - D2.11 Expired or inactive policy blocks filing at entry with a plain-words
   reason (M-7 surfaced as UX) — the customer never spends time on a claim that
   triage would reject via R1.
+
+## Login + car selector (D6.x, 2026-12-12)
+
+Full record: `.plans/name-login-plan.md`. These supersede D2.4, D2.8 and D2.9.
+
+- D6.1 Login is by **holder first name**; the plate screen is removed from the UI.
+  `GET /api/policies?reg_no=` remains for the API/tests but is unused by the app.
+- D6.2 Name-only login is **demo-labelled**; there is no password, token or
+  customer table. The name is a lookup key.
+- D6.3 `claimdesk.name` and `claimdesk.policy_no` in localStorage; refresh keeps
+  the session, "Switch customer" clears both.
+- D6.4 Name matching ignores case and extra spaces; same name = same customer.
+- D6.5 The policy-card portfolio was dropped: after login a **"Your car"
+  dropdown** in the header lists every car/policy and switches the dashboard below.
+- D6.6 `GET /api/customers?name=` returns `{customer, today, policies[], claims[]}`
+  in one call; policies active first, then policy number.
+- D6.7 Two seed policies added to the vendored kit data: MP-1013 (Neha, Hyundai
+  Venue, active, no claims) and MP-1014 (Priyanka, Maruti Swift, expired, no
+  claims). 14 policies total.
+- D6.8 Expired cars appear in the dropdown marked "policy ended" and are
+  selectable for tracking; filing stays blocked (D2.11).
+- D6.9 Switching car or customer clears any filing draft.
+- D6.10 The existing dashboard, filing cascade, tracking and expired block are
+  reused per selected car; only the login screen, header dropdown and
+  switch-customer action are new.

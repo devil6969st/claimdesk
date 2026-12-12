@@ -173,3 +173,32 @@ Full record with alternatives, reasoning and rejected options:
 Spec-fixed behaviour (Payout is computed for every claim, even DOCS_PENDING;
 theft = IDV − ₹1,000; R1–R8 order; depreciation table; B1 docs) is implemented
 exactly as written in the rules PDF and verified by `check_practice.py` 7/7.
+
+## Customer login + car selector (D6.x, 2026-12-12)
+
+Full record: `.plans/name-login-plan.md`. Supersedes D2.4/D2.8/D2.9.
+
+- **D6.1 NAME LOGIN** — the customer types a first name; the plate screen is
+  removed from the app. `GET /api/policies?reg_no=` stays in the API unused.
+- **D6.2 DEMO LABEL** — no password/token/customer table; the UI says "Demo
+  login — no password". The name is a lookup key, not auth.
+- **D6.3 SESSION** — `claimdesk.name` + `claimdesk.policy_no` in localStorage;
+  "Switch customer" clears both.
+- **D6.4 ONE NAME = ONE PERSON** — case/space-insensitive match; documented as a
+  demo limitation.
+- **D6.5 DROPDOWN, NOT CARDS** — login lands on one screen: header "Your car"
+  `<select>` + the selected car's existing dashboard. The policy-card portfolio
+  was considered and dropped.
+- **D6.6 PORTFOLIO ENDPOINT** — `GET /api/customers?name=` returns customer,
+  today, policies (`{policy, active}`) and claims, ordered active first then
+  policy number; 404 for an unknown name.
+- **D6.7 TWO SEED POLICIES** — MP-1013 (Neha, Hyundai Venue, active) and MP-1014
+  (Priyanka, Maruti Swift, expired), no claims, so 14 policies total. These are
+  ClaimDesk additions to the vendored kit data.
+- **D6.8 EXPIRED VISIBLE** — expired cars are listed with "policy ended" and
+  remain selectable for tracking; filing stays blocked (D2.11).
+- **D6.9 DRAFT ON SWITCH** — changing car or customer clears the in-progress
+  filing draft.
+- **D6.10 REUSE** — dashboard, filing cascade, tracking and expired block are
+  reused per selected car; only login, header dropdown and switch-customer are
+  new UI.

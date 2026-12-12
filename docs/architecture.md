@@ -54,10 +54,11 @@ Everything below runs on port 8000; both frontends are built and consume it.
 | ------ | ---- | ------- |
 | GET | `/api/health` | liveness + row counts |
 | POST | `/api/admin/reset` | restore exact seed data (contract) |
-| GET | `/api/policies?reg_no=` | plate → policy + `active` for today (entry step) |
+| GET | `/api/policies?reg_no=` | plate → policy + `active` for today (kept for the contract; unused by the UI since D6.1) |
+| GET | `/api/customers?name=` | demo login: customer + all policies + all claims (D6.6) |
 | GET | `/api/garages` | filing dropdown (city, network flag) |
 | GET | `/api/claims` | all claims, newest first (ops queue) |
-| GET | `/api/claims?reg_no=` | one vehicle's claims (customer dashboard) |
+| GET | `/api/claims?reg_no=` | one vehicle's claims (API; the UI groups the portfolio payload instead) |
 | GET | `/api/claims/{claim_id}` | detail: claim, policy, garage, lines, docs, flags, events, `next_statuses` |
 | POST | `/api/claims` | file a claim (contract shape; `claim_id` optional) |
 | PATCH | `/api/claims/{claim_id}` | ops status change + required note + audit event (D4.3); optional `approved_amount_inr`, required on SETTLED when no engine payout exists (D4.6) |
@@ -66,6 +67,14 @@ A filed claim is inserted with the `MANUAL_REVIEW` placeholder and triaged in th
 same transaction (D4.2/D5.1), so it appears in the ops queue already carrying its
 engine status, `estimated_payable_inr`, `flags`, `missing_documents` and
 `notifications`.
+
+## Customer identity (D6)
+
+The customer app starts at a **name login** (no password, demo-labelled) and
+fetches one `GET /api/customers?name=` payload containing every policy and claim.
+A "Your car" dropdown in the header switches the dashboard between cars; expired
+cars stay selectable for tracking but block filing. The name and selected policy
+are kept in localStorage. Record: `.plans/name-login-plan.md`.
 
 ## Level 2 (done) — triage, outbox, SLA
 

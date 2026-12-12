@@ -12,7 +12,12 @@
       <span class="brand-mark">C</span>
       <span class="brand-text"><strong>ClaimDesk</strong><small>Car insurance claims</small></span>
     </a>
-    <button id="switch-car" class="btn btn-ghost btn-small hidden">Switch car</button>
+    <div id="car-picker" class="car-picker hidden">
+      <span id="greeting" class="greeting"></span>
+      <label for="car-select" class="sr-only">Your car</label>
+      <select id="car-select" aria-label="Your car"></select>
+      <button id="switch-customer" class="btn btn-ghost btn-small">Switch customer</button>
+    </div>
   </header>
 
   <main class="shell">
@@ -21,27 +26,28 @@
       <button id="retry" class="btn btn-ghost btn-small">retry</button>.
     </div>
 
-    <!-- Entry: the number plate comes first (D2.9) -->
+    <!-- Entry: the customer logs in by name (D6.1) -->
     <section id="screen-entry" class="screen">
       <div class="hero">
         <p class="eyebrow">Car insurance claims</p>
         <h1>A bump in the road?<br />We'll take it from here.</h1>
-        <p class="lede">Enter your number plate to see your policy, file a claim, and follow it through to payment.</p>
-        <form id="plate-form" class="plate-form" novalidate>
-          <label for="plate">Vehicle registration number</label>
+        <p class="lede">Log in with your name to see every car you insure, its policy, and all your claims.</p>
+        <form id="name-form" class="plate-form" novalidate>
+          <label for="customer-name">Your name</label>
           <div class="plate-row">
-            <input id="plate" name="plate" type="text" inputmode="text" autocomplete="off"
-                   spellcheck="false" placeholder="KA-03-LM-4321" />
-            <button class="btn btn-primary" type="submit">Find my car</button>
+            <input id="customer-name" name="name" type="text" autocomplete="name"
+                   spellcheck="false" placeholder="e.g. Neha" />
+            <button class="btn btn-primary" type="submit">Continue</button>
           </div>
-          <p id="plate-error" class="field-error hidden"></p>
+          <p id="name-error" class="field-error hidden"></p>
           <p class="hint">
-            Try <button type="button" class="link sample-plate" data-plate="KA-03-LM-4321">KA-03-LM-4321</button>
-            · expired policy: <button type="button" class="link sample-plate" data-plate="DL-8C-JK-9090">DL-8C-JK-9090</button>
+            Demo login — no password. Try
+            <button type="button" class="link sample-name" data-name="Neha">Neha</button> or
+            <button type="button" class="link sample-name" data-name="Priyanka">Priyanka</button>.
           </p>
         </form>
       </div>
-      <p class="entry-foot">No forms to download. No phone calls to chase. Just your policy and your claims.</p>
+      <p class="entry-foot">No forms to download. No phone calls to chase. Just your policies and your claims.</p>
     </section>
 
     <!-- Dashboard: one screen with the customer's actual situation (D2.9) -->

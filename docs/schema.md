@@ -13,7 +13,7 @@ API serialization never translate names.
 | holder_first_name    | TEXT    |                                          |
 | city                 | TEXT    |                                          |
 | make_model           | TEXT    | vehicle flat on policy (D3.2)            |
-| reg_no               | TEXT U  | the app-wide lookup key (D2.8)           |
+| reg_no               | TEXT U  | plate lookup (D2.8); the UI indexes by holder name since D6.1 |
 | first_registration_date | TEXT | drives metal depreciation by car age     |
 | idv_inr              | INTEGER |                                          |
 | start_date           | TEXT    | policy year; M-7 active check           |
@@ -21,6 +21,11 @@ API serialization never translate names.
 | zero_dep_addon       | INTEGER | 0/1                                      |
 | ncb_percent          | INTEGER | NCB advisory input (R6)                  |
 | base_od_premium_inr  | INTEGER | NCB at stake = ncb_percent × this         |
+
+14 policies: the 12 vendored kit policies plus MP-1013 (Neha's second, active car)
+and MP-1014 (Priyanka's expired second car), added for the D6 login/portfolio demo
+(D6.7). There is still no customers table; a person is every row with the same
+normalised `holder_first_name` (D6.4).
 
 ### garages  (seeded from data/garages.json)
 | column    | type    | notes                          |

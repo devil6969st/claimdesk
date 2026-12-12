@@ -8,7 +8,7 @@ import json
 import re
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import engine
@@ -301,6 +301,54 @@ def find_policy(policy_no: str) -> dict | None:
         row = conn.execute("SELECT * FROM policies WHERE policy_no = ?",
                            (policy_no,)).fetchone()
     return _policy_dict(row) if row else None
+
+
+def normalize_name(value: str) -> str:
+    """Name lookup ignores case and extra spaces (D6.4)."""
+    return " ".join((value or "").split()).casefold()
+
+
+def find_customer(name: str) -> dict | None:
+    """One demo-login payload: the customer's policies and all their claims.
+
+    There is no customers table (D6.7); a person is every policy whose
+    holder_first_name normalises to the same string (D6.4). Returns None when
+    nothing matches. Policies are ordered active first, then by policy number.
+    """
+    target = normalize_name(name)
+    if not target:
+        return None
+    with session() as conn:
+        rows = conn.execute("SELECT * FROM policies").fetchall()
+        matches = [row for row in rows
+                   if normalize_name(row["holder_first_name"]) == target]
+        if not matches:
+            return None
+        policy_nos = [row["policy_no"] for row in matches]
+        marks = ",".join("?" * len(policy_nos))
+        claim_rows = conn.execute(
+            CLAIM_LIST_SQL + f" WHERE c.policy_no IN ({marks})", policy_nos,
+        ).fetchall()
+        claims = [_claim_dict(row) for row in claim_rows]
+        flags = _flags_map(conn, [c["claim_id"] for c in claims])
+    today = date.today().isoformat()
+    policies = []
+    for row in matches:
+        policy = _policy_dict(row)
+        policies.append({
+            "policy": policy,
+            "active": policy["start_date"] <= today <= policy["end_date"],
+        })
+    policies.sort(key=lambda item: (not item["active"], item["policy"]["policy_no"]))
+    for claim in claims:
+        claim["flags"] = flags.get(claim["claim_id"], [])
+    claims.sort(key=lambda c: c["reported_at"], reverse=True)
+    return {
+        "customer": {"name": matches[0]["holder_first_name"]},
+        "today": today,
+        "policies": policies,
+        "claims": claims,
+    }
 
 
 def list_garages() -> list[dict]:

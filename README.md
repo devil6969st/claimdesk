@@ -26,16 +26,26 @@ start-all.bat
 
 - `docs/decisions.md` — every architectural decision and why (source of truth)
 - `docs/architecture.md` — topology, ports, directory layout
+- `.plans/` — full decision records for the L2 engine and the D6 login/car selector
 
 ## Status
 
 - [x] Phase 0: three servers running, frontends wired to backend via /api/health
 - [x] Phase 1: backend claim API — policy lookup, garages, queue/detail, filing,
-      ops status change with audit trail (filed claims appear as MANUAL_REVIEW
-      until the Level 2 engine exists)
+      ops status change with audit trail
 - [x] Level 1: customer + ops UIs built; end-to-end loop verified (file in
       customer → claim appears in ops queue → ops changes status → customer sees it)
 - [x] Level 2 API: triage engine (R1–R8, payout, flags), notifications outbox,
       `run-sla` job, customer NCB decision endpoint — `check_practice.py` 7/7
+- [x] Customer login: name-only demo login → all policies/claims in one call →
+      "Your car" dropdown → per-car dashboard (D6.x)
 - [ ] Level 2 UI: ops maths/SLA/NCB panels and customer L2 status treatment
 - [ ] Level 3: agent
+
+## Demo logins
+
+There is no password. Type a holder's first name on the customer app:
+
+- **Neha** — two active cars (Baleno with claims, Venue with none)
+- **Priyanka** — Creta (active) + Swift (expired)
+- **Rohit** — one expired car (filing blocked, tracking available)
