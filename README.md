@@ -14,7 +14,7 @@ Claims experience for car insurance: customer app, ops app, shared backend + SQL
 
 ```
 cd claimdesk
-pip install fastapi uvicorn
+pip install -r requirements.txt
 start-all.bat
 ```
 
