@@ -230,3 +230,13 @@ Full record: `.plans/name-login-plan.md`. Supersedes D2.4/D2.8/D2.9.
   because the API/schema require `garage_id`, and Cause is set to `theft`. Chosen
   by the user after reporting that theft was not being sent directly to the final
   screen.
+- **D7.5 OPS VERIFIES THE THREE DECLARATIONS** — licence, alcohol and commercial
+  use are recorded per claim in `claim_checks` as PENDING / VERIFIED / ISSUE with
+  an optional note. Ops sets them from a new panel on the claim detail
+  (`PATCH /api/claims/{id}/checks`), every change writes a
+  `DECLARATION_CHECKED` audit event, and the customer sees the latest state on
+  the tracking screen. Deliberately layered on top of triage: the engine's R2
+  still reads the customer's declared answers, so the 7/7 practice score and
+  hidden-claim behaviour are unchanged. A missing row means PENDING (seed claims
+  start there). If ops finds an issue, they reject through the existing status
+  flow.

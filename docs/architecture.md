@@ -91,6 +91,7 @@ verify the claim (D7.3).
 | ------ | ---- | ------- |
 | POST | `/api/admin/run-sla` | B5 job at a given `now`: reminders, auto-close, breach alerts |
 | POST | `/api/claims/{claim_id}/decision` | customer accepts or declines the NCB trade-off (D5.13) |
+| PATCH | `/api/claims/{claim_id}/checks` | ops verifies the three declarations: Pending / Verified / Issue + note (D7.5) |
 
 A filed claim is triaged in the same transaction (`engine.triage`); the response
 carries status, flags, estimated payout, missing docs and notification templates.

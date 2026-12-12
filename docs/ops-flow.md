@@ -51,6 +51,11 @@ Not in scope: login/roles, analytics dashboard, file uploads.
   (→ REJECTED, customer finally notified — the only path where the customer is
   told) or 'Override — send to manual review' when ops disagrees with the engine.
   Rejection is an explicit human decision with a paper trail (playbook B4).
+- **O2.5 Declaration checks:** the three customer declarations (driving licence,
+  alcohol/drugs, commercial use) get a panel on the detail: each row is Pending /
+  Verified / Issue found plus an optional note. Saving writes an audit event and
+  updates what the customer sees. This is layered on top of triage — it does not
+  change the engine's decision (D7.5).
 
 ## Explicitly deferred — decide before/at Level 2, not needed for minimum working ops app
 - **DF.1 SLA breach surfacing** in the ops UI (queue badge/filter vs dedicated panel).

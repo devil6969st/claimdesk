@@ -108,7 +108,26 @@ CREATE TABLE IF NOT EXISTS notifications (
     template   TEXT NOT NULL,
     body       TEXT NOT NULL DEFAULT ''
 );
+
+-- Ops verification of the three customer declarations (D7.5). A missing row
+-- means PENDING; the engine still uses the customer's answers for R2.
+CREATE TABLE IF NOT EXISTS claim_checks (
+    claim_id   TEXT NOT NULL REFERENCES claims(claim_id),
+    check_type TEXT NOT NULL,
+    status     TEXT NOT NULL DEFAULT 'PENDING',
+    note       TEXT,
+    updated_at TEXT,
+    PRIMARY KEY (claim_id, check_type)
+);
 """
+
+CHECK_TYPES = ("LICENCE", "ALCOHOL", "COMMERCIAL")
+CHECK_LABELS = {
+    "LICENCE": "Driving licence",
+    "ALCOHOL": "Alcohol or drugs",
+    "COMMERCIAL": "Commercial use",
+}
+CHECK_STATUSES = {"PENDING", "VERIFIED", "ISSUE"}
 
 
 def connect() -> sqlite3.Connection:
@@ -151,9 +170,9 @@ def init() -> None:
 def reset() -> None:
     """Restore the database to exactly the seed data (POST /api/admin/reset)."""
     with session() as conn:
-        for table in ("notifications", "claim_assessments", "claim_events",
-                      "claim_flags", "claim_documents", "claim_lines", "claims",
-                      "garages", "policies"):
+        for table in ("claim_checks", "notifications", "claim_assessments",
+                      "claim_events", "claim_flags", "claim_documents",
+                      "claim_lines", "claims", "garages", "policies"):
             conn.execute(f"DELETE FROM {table}")
         seed(conn)
 
@@ -435,6 +454,7 @@ def claim_detail(claim_id: str) -> dict | None:
         notifications = conn.execute(
             "SELECT id, created_at, recipient, template, body FROM notifications "
             "WHERE claim_id = ? ORDER BY id", (claim_id,)).fetchall()
+        checks = declaration_checks(conn, claim_id)
     document_types = [row["doc_type"] for row in documents]
     required = REQUIRED_DOCUMENTS.get(claim_row["claim_type"], [])
     return {
@@ -448,7 +468,61 @@ def claim_detail(claim_id: str) -> dict | None:
         "events": [dict(row) for row in events],
         "assessment": json.loads(assessment_row["payload"]) if assessment_row else None,
         "notifications": [dict(row) for row in notifications],
+        "declaration_checks": checks,
     }
+
+
+def declaration_checks(conn: sqlite3.Connection, claim_id: str) -> list[dict]:
+    """The three customer declarations with their ops verification state.
+
+    A missing row is PENDING; seed claims have no rows (D7.5).
+    """
+    rows = {row["check_type"]: row for row in conn.execute(
+        "SELECT check_type, status, note, updated_at FROM claim_checks "
+        "WHERE claim_id = ?", (claim_id,))}
+    return [
+        {
+            "check_type": check_type,
+            "label": CHECK_LABELS[check_type],
+            "status": rows[check_type]["status"] if check_type in rows else "PENDING",
+            "note": rows[check_type]["note"] if check_type in rows else None,
+            "updated_at": rows[check_type]["updated_at"] if check_type in rows else None,
+        }
+        for check_type in CHECK_TYPES
+    ]
+
+
+def set_declaration_checks(claim_id: str, checks: list[dict]) -> list[dict] | None:
+    """Upsert ops verification of declarations, with an audit event per change."""
+    with session() as conn:
+        if not conn.execute("SELECT 1 FROM claims WHERE claim_id = ?",
+                            (claim_id,)).fetchone():
+            return None
+        for item in checks:
+            check_type = item["check_type"]
+            status = item["status"]
+            note = (item.get("note") or "").strip() or None
+            previous = conn.execute(
+                "SELECT status, note FROM claim_checks "
+                "WHERE claim_id = ? AND check_type = ?",
+                (claim_id, check_type)).fetchone()
+            if (previous and previous["status"] == status
+                    and (previous["note"] or None) == note):
+                continue
+            at = now_ist()
+            conn.execute(
+                "INSERT INTO claim_checks (claim_id, check_type, status, note, updated_at) "
+                "VALUES (?,?,?,?,?) ON CONFLICT(claim_id, check_type) DO UPDATE SET "
+                "status = excluded.status, note = excluded.note, "
+                "updated_at = excluded.updated_at",
+                (claim_id, check_type, status, note, at))
+            label = CHECK_LABELS.get(check_type, check_type)
+            detail = f"{label}: {status.lower()}" + (f" — {note}" if note else "")
+            conn.execute(
+                "INSERT INTO claim_events (claim_id, event_at, actor, event_type, note) "
+                "VALUES (?,?,?,?,?)",
+                (claim_id, at, "OPS", "DECLARATION_CHECKED", detail))
+        return declaration_checks(conn, claim_id)
 
 
 def next_claim_id(conn: sqlite3.Connection) -> str:

@@ -119,6 +119,10 @@ app then shows every policy she holds:
   then the event history as a vertical timeline (same events table ops reads).
 - **If DOCS_PENDING:** the missing documents show prominently as a "we still
   need from you" panel — the one actionable thing that unblocks the payout. (D2.7)
+- **Checks by our team (D7.5):** a panel lists the three declarations the customer
+  made — driving licence, alcohol/drugs, commercial use — with the ops-verified
+  state: "Being checked by our team", "Verified by our team", or "We found an
+  issue" plus the ops note. It refreshes with the rest of the tracking screen.
 
 ## Decision index
 - D1.1 Typed policy lookup over dropdown — realism; brief requires number + reg.

@@ -122,6 +122,18 @@ normalised `holder_first_name` (D6.4).
 | template   | TEXT    | ACK, DOCS_MISSING, APPROVED, NCB_ADVISORY, REMINDER, AUTO_CLOSED, SLA_BREACH, REJECTED, SETTLED |
 | body       | TEXT    | plain-language text; nothing is actually sent                |
 
+### claim_checks  (ops verification of the three declarations; D7.5)
+| column     | type    | notes                                                        |
+| ---------- | ------- | ------------------------------------------------------------ |
+| claim_id   | TEXT FK | → claims                                                     |
+| check_type | TEXT    | LICENCE / ALCOHOL / COMMERCIAL, PRIMARY KEY with claim_id    |
+| status     | TEXT    | PENDING / VERIFIED / ISSUE (a missing row means PENDING)      |
+| note       | TEXT    | optional ops note, shown to the customer                     |
+| updated_at | TEXT    | IST, no suffix                                               |
+
+Reset deletes these rows; seed claims therefore start PENDING. The engine's R2
+decision is unchanged and still reads the customer's declared answers (D7.5).
+
 ## Level 2 (built 2026-12-12)
 - `claims.status`, `estimated_payable_inr` and `triage_reason` are written by
   `engine.triage()` on filing; seed claims keep their fixture values (D5.3).

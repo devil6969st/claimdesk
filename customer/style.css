@@ -739,6 +739,26 @@ label:first-child { margin-top: 0; }
 .verification-note h3 { margin: 0 0 6px; font-size: 1rem; color: #7a4a00; }
 .verification-note p { margin: 0; font-size: 0.88rem; color: #7a4a00; }
 
+.checks-panel {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px 18px;
+  background: var(--card);
+}
+.checks-panel h3 { margin: 0 0 4px; font-size: 1rem; }
+.checks-panel h3 span { font-size: 0.75rem; font-weight: 500; color: var(--muted); margin-left: 4px; }
+.checks-panel p { margin: 0; font-size: 0.84rem; color: var(--muted); }
+.checks-panel ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.checks-panel li { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 0.88rem; }
+.checks-panel .check-name { font-weight: 600; }
+.checks-panel .check-result { margin-left: auto; font-size: 0.72rem; font-weight: 600; border-radius: 999px; padding: 2px 8px; background: var(--bg); color: var(--muted); }
+.checks-panel li.check-verified .check-result { background: var(--success-soft); color: var(--success); }
+.checks-panel li.check-issue .check-result { background: var(--danger-soft); color: var(--danger); }
+.checks-panel li.check-pending .check-result { background: var(--warn-soft); color: var(--warn); }
+.checks-panel li small { flex-basis: 100%; font-size: 0.78rem; color: var(--muted); }
+.checks-panel li.check-issue small { color: var(--danger); }
+
+
 .roadmap { list-style: none; margin: 0; padding: 0; position: relative; }
 .roadmap li {
   position: relative;

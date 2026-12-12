@@ -37,6 +37,12 @@ const STATUS_TONE = {
   AUTO_CLOSED: "muted",
 };
 
+const CHECK_STATUS_LABEL = {
+  PENDING: "Being checked by our team",
+  VERIFIED: "Verified by our team",
+  ISSUE: "We found an issue",
+};
+
 const STATUS_HELP = {
   MANUAL_REVIEW: "A claims specialist is checking your documents and estimate. There's nothing you need to do right now.",
   SENIOR_REVIEW: "A senior reviewer is looking at this claim because of its value or type. We'll update you as soon as there's a decision.",
@@ -1133,6 +1139,23 @@ function renderTracking(detail) {
          <ul>${missing.map((doc) =>
            `<li><strong>${esc(DOC_LABEL[doc] || doc)}</strong>
              <small>${esc(docHint(doc, claim.claim_type))}</small></li>`).join("")}</ul>
+       </div>`
+    : "";
+
+  const checks = detail.declaration_checks || [];
+  const checksVerified = checks.filter((check) => check.status === "VERIFIED").length;
+  $("#track-checks").innerHTML = checks.length
+    ? `<div class="checks-panel">
+         <h3>Checks by our team <span>${checksVerified} of ${checks.length} verified</span></h3>
+         <p>We check the statements you made when you filed this claim.</p>
+         <ul>
+           ${checks.map((check) => `
+             <li class="check-${check.status.toLowerCase()}">
+               <span class="check-name">${esc(check.label)}</span>
+               <span class="check-result">${esc(CHECK_STATUS_LABEL[check.status] || check.status)}</span>
+               ${check.note ? `<small>${esc(check.note)}</small>` : ""}
+             </li>`).join("")}
+         </ul>
        </div>`
     : "";
 

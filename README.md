@@ -45,6 +45,8 @@ start-all.bat
 - [x] Filing polish: location-first garages, per-claim-type documents with hints,
       theft claims jump straight to the payout screen and are verified by ops
       before payment (D7.x)
+- [x] Ops declaration checks: licence / alcohol / commercial verified per claim and
+      shown to the customer on tracking (D7.5)
 - [ ] Level 2 UI: ops maths/SLA/NCB panels and customer L2 status treatment
 - [ ] Level 3: agent
 

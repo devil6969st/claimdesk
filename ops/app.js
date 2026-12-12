@@ -84,6 +84,18 @@ const DOC_LABEL = {
   BOTH_KEYS: "Both car keys",
 };
 
+const CHECK_STATUS_LABEL = {
+  PENDING: "Pending",
+  VERIFIED: "Verified",
+  ISSUE: "Issue found",
+};
+
+const CHECK_STATUS_OPTIONS = [
+  ["PENDING", "Pending"],
+  ["VERIFIED", "Verified"],
+  ["ISSUE", "Issue found"],
+];
+
 const EVENT_LABEL = {
   CLAIM_FILED: "Claim filed",
   STATUS_CHANGED: "Status changed",
@@ -93,6 +105,7 @@ const EVENT_LABEL = {
   REMINDER_SENT: "Reminder sent",
   AUTO_CLOSED: "Auto-closed",
   SLA_BREACH: "SLA breach alert",
+  DECLARATION_CHECKED: "Declaration checked",
 };
 
 const state = {
@@ -474,6 +487,32 @@ function renderDetail(detail) {
       </ul>` : `<p class="hint">No documents recorded on this claim.</p>`}
     <p class="hint">Missing documents are based on the document checklist for this claim type.</p>`;
 
+  // Declaration checks card (D7.5)
+  const checks = detail.declaration_checks || [];
+  const verified = checks.filter((check) => check.status === "VERIFIED").length;
+  $("#detail-checks").innerHTML = `
+    <h3>Declaration checks <span class="muted">${verified} of ${checks.length} verified</span></h3>
+    <p class="hint">The customer declared these. Confirm each against the documents. The customer sees this result; it does not change the engine's decision.</p>
+    <div class="check-rows">
+      ${checks.map((check) => `
+        <div class="check-row" data-check="${esc(check.check_type)}">
+          <div class="check-copy">
+            <strong>${esc(check.label)}</strong>
+            <span class="check-state ${check.status.toLowerCase()}">${esc(CHECK_STATUS_LABEL[check.status] || check.status)}</span>
+            ${check.note ? `<small>${esc(check.note)}</small>` : ""}
+          </div>
+          <div class="check-fields">
+            <select data-field="status">
+              ${CHECK_STATUS_OPTIONS.map(([value, label]) =>
+                `<option value="${value}" ${check.status === value ? "selected" : ""}>${label}</option>`).join("")}
+            </select>
+            <input data-field="note" placeholder="Note (optional)" value="${esc(check.note || "")}">
+          </div>
+        </div>`).join("")}
+    </div>
+    <button type="button" class="btn btn-primary btn-small" id="save-checks">Save checks</button>`;
+  wireChecks(detail);
+
   // Estimate card
   $("#detail-estimate").innerHTML = `
     <h3>Estimate <span class="muted">${lines.length} line${lines.length === 1 ? "" : "s"}</span></h3>
@@ -539,6 +578,32 @@ function renderDetail(detail) {
           ${event.note ? `<div class="t-note">${esc(event.note)}</div>` : ""}
         </div>`;
     }).join("") : `<p class="hint">No events recorded.</p>`}`;
+}
+
+function wireChecks(detail) {
+  const button = $("#save-checks");
+  if (!button) return;
+  button.addEventListener("click", async () => {
+    const checks = $$("#detail-checks .check-row").map((row) => ({
+      check_type: row.dataset.check,
+      status: row.querySelector('[data-field="status"]').value,
+      note: row.querySelector('[data-field="note"]').value.trim() || null,
+    }));
+    button.disabled = true;
+    button.textContent = "Saving…";
+    try {
+      await api(`/api/claims/${encodeURIComponent(detail.claim.claim_id)}/checks`,
+        { method: "PATCH", body: { checks } });
+      const updated = await api(`/api/claims/${encodeURIComponent(detail.claim.claim_id)}`);
+      state.detail = updated;
+      renderDetail(updated);
+      toast("Declaration checks saved.");
+    } catch (err) {
+      button.disabled = false;
+      button.textContent = "Save checks";
+      toast(err.message);
+    }
+  });
 }
 
 function actionMarkup(detail) {

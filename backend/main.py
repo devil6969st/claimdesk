@@ -91,6 +91,16 @@ class Decision(BaseModel):
     decision: str
 
 
+class CheckIn(BaseModel):
+    check_type: str
+    status: str
+    note: str | None = None
+
+
+class ChecksIn(BaseModel):
+    checks: list[CheckIn]
+
+
 def _next_statuses(status: str | None) -> list[str]:
     return sorted(ALLOWED_TRANSITIONS.get(status or "", set()))
 
@@ -273,6 +283,28 @@ def decide(claim_id: str, decision: Decision) -> dict:
     updated = db.claim_detail(claim_id)
     updated["next_statuses"] = _next_statuses(updated["claim"]["status"])
     return updated
+
+
+@app.patch("/api/claims/{claim_id}/checks")
+def update_checks(claim_id: str, payload: ChecksIn) -> dict:
+    """Ops verifies the three customer declarations (D7.5).
+
+    Layered on top of triage: the engine's R2 decision is unchanged; this is a
+    recorded human check that the customer can see.
+    """
+    if not payload.checks:
+        raise HTTPException(400, "Send at least one check.")
+    for item in payload.checks:
+        if item.check_type not in db.CHECK_TYPES:
+            raise HTTPException(400, f"Unknown check_type {item.check_type!r}.")
+        if item.status not in db.CHECK_STATUSES:
+            raise HTTPException(
+                400, f"status must be one of {sorted(db.CHECK_STATUSES)}.")
+    checks = [item.model_dump() for item in payload.checks]
+    updated = db.set_declaration_checks(claim_id, checks)
+    if updated is None:
+        raise HTTPException(404, "Claim not found.")
+    return {"claim_id": claim_id, "declaration_checks": updated}
 
 
 @app.patch("/api/claims/{claim_id}")

@@ -4,7 +4,7 @@
 model or human joining the project. Everything here is backed by files in the repo;
 those files — not chat history — are the source of truth.
 
-Last updated after commit `fd5bce3` (D7 filing changes). Git history is the record of
+Last updated after commit `918a52b` (D7.4 theft routing, D7.5 declaration checks). Git history is the record of
 every increment; never squash, rebase or force-push it.
 
 ---
@@ -193,7 +193,9 @@ else. Some decisions are superseded and are labelled as such:
    next" roadmap, event timeline, and a prominent missing-documents panel. Theft
    claims additionally state **compulsorily** that the figure is an estimate and
    money is paid only after ops verify the FIR, both keys and the vehicle (D7.3);
-   documented theft is triaged to `SENIOR_REVIEW` (R4).
+   documented theft is triaged to `SENIOR_REVIEW` (R4). Tracking also shows
+   **Checks by our team** — the three declarations with their ops-verified state
+   (D7.5).
 
 Session keys: `claimdesk.name`, `claimdesk.policy_no`. A stale pre-D6
 `claimdesk.plate` key may linger in old browsers and is ignored.
@@ -203,8 +205,10 @@ Session keys: `claimdesk.name`, `claimdesk.policy_no`. A stale pre-D6
 Dense queue table (O1.1), defaulting to **waiting on ops**, oldest first, with
 ownership/status/type/flags/search filters (O1.2–O1.5). Detail = header + two-column
 body (O2.1): documents checklist, estimate table, guided status change with a
-required note, policy/vehicle context, and the audit timeline (O2.3). Status changes
-are validated by the backend, not just the UI. The UI is built and verified, but the
+required note, policy/vehicle context, and the audit timeline (O2.3). A
+**Declaration checks** panel (O2.5/D7.5) lets ops mark each of the three customer
+statements Pending / Verified / Issue found with a note. Status changes are
+validated by the backend, not just the UI. The UI is built and verified, but the
 L2-specific panels are not (see §9).
 
 ### Backend and Level 2 engine
@@ -244,6 +248,7 @@ written but nothing is actually sent.
 | POST | `/api/claims` | file a claim (contract shape, `claim_id` optional, triaged on insert) |
 | POST | `/api/admin/run-sla` | SLA job at a supplied `now` |
 | POST | `/api/claims/{claim_id}/decision` | customer accepts/declines NCB trade-off (D5.13) |
+| PATCH | `/api/claims/{claim_id}/checks` | ops verifies the three declarations: PENDING/VERIFIED/ISSUE + note (D7.5) |
 | PATCH | `/api/claims/{claim_id}` | ops status change + required note + audit event (D4.3); optional `approved_amount_inr` (D4.6) |
 
 Status transition map enforced by `PATCH` (D4.3): MANUAL_REVIEW →
@@ -256,8 +261,8 @@ terminal.
 ## 8. Database in one screen
 
 SQLite, single file `backend/claimdesk.db`, field names mirror the contract JSON.
-**9 tables:** `policies`, `garages`, `claims`, `claim_lines`, `claim_documents`,
-`claim_flags`, `claim_events`, `claim_assessments`, `notifications`.
+**10 tables:** `policies`, `garages`, `claims`, `claim_lines`, `claim_documents`,
+`claim_flags`, `claim_events`, `claim_assessments`, `notifications`, `claim_checks`.
 
 - `policies` holds the vehicle flat (one car per policy) and `reg_no` is unique.
   There is **no customers table**: a person is every policy with the same normalised
@@ -269,6 +274,8 @@ SQLite, single file `backend/claimdesk.db`, field names mirror the contract JSON
 - `claim_events` serves both the customer timeline and the ops audit trail (D3.3).
 - `claim_assessments` (one JSON payload per claim) and `notifications` (outbox) are
   the L2 additions (D5.2/D5.10).
+- `claim_checks` stores ops verification of the three declarations
+  (PENDING / VERIFIED / ISSUE + note); a missing row means PENDING (D7.5).
 - Customer-filed ids continue CL-XXXX from the DB max; judge-supplied ids are
   accepted as-is (D3.6).
 
@@ -290,6 +297,11 @@ Full columns: `docs/schema.md`.
   verification copy; verified in browser with no console errors. Theft skips
   steps 3–4 and lands on the payout screen carrying its documents and
   declarations (D7.4); a theft draft resumes there with checks intact.
+- D7.5 declaration checks: ops sets each of the three declarations to Pending /
+  Verified / Issue found with a note from the claim detail; the change is
+  audit-logged and the customer tracking screen shows the latest state. ✔
+  verified end-to-end (2 of 3 verified + one issue visible to Priyanka on
+  CL-0101); engine and `check_practice.py` unchanged at 7/7.
 
 **Not built yet (do not claim otherwise):**
 
@@ -319,6 +331,9 @@ unedited OpenCode session logs.
   by claim type. Keep the two in sync when editing filing.
 - For theft, `cause` is forced to `theft` and a policy-city `garage_id` is stored
   silently (the API requires it even though no repair happens).
+- Declaration checks are **layered on triage** (D7.5). The engine still applies R2
+  from the customer's answers; do not make triage wait for `claim_checks` without
+  a new decision and a re-run of `check_practice.py` (hidden claims likely test R2).
 - `zero_dep_addon`, `network` and all booleans are INTEGER 0/1.
 - Timestamps are IST strings with no timezone suffix. Keep that convention.
 - Garage cities are derived from `/api/garages`; a city cannot be selected unless it
@@ -338,6 +353,7 @@ unedited OpenCode session logs.
 | Commit | What |
 | ------ | ---- |
 | `fd5bce3` | D7: location-led garages, per-type documents, theft verification |
+| `918a52b` | Theft jumps straight to the payout screen |
 | `9763a1f` | D6: name login + car dropdown, portfolio endpoint, 14 policies |
 | `d14a21f` | L1 ship + L2 engine/API/outbox/SLA |
 | `eada7d8` | Schema D3.x + seeding |

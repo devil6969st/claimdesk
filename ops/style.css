@@ -423,6 +423,17 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible, .link:focus-visib
 .checklist .state { margin-left: auto; font-size: 0.72rem; color: var(--muted); }
 .checklist li.missing .state { color: var(--danger); font-weight: 600; }
 
+.check-rows { display: grid; gap: 10px; margin: 10px 0 12px; }
+.check-row { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.check-copy { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; flex-wrap: wrap; }
+.check-copy small { flex-basis: 100%; color: var(--muted); font-size: 0.75rem; }
+.check-state { font-size: 0.68rem; font-weight: 600; border-radius: 999px; padding: 2px 8px; background: var(--bg); color: var(--muted); }
+.check-state.verified { background: var(--success-soft); color: var(--success); }
+.check-state.issue { background: var(--danger-soft); color: var(--danger); }
+.check-state.pending { background: var(--warn-soft); color: var(--warn); }
+.check-fields { display: grid; grid-template-columns: 150px 1fr; gap: 8px; margin-top: 8px; }
+.check-fields input, .check-fields select { min-height: 36px; font-size: 0.8rem; }
+
 .estimate-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
 .estimate-table th { text-align: left; color: var(--muted); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .estimate-table td { padding: 7px 0; border-bottom: 1px solid #f4f5f9; }
