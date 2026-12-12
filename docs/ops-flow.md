@@ -29,3 +29,21 @@ Not in scope: login/roles, analytics dashboard, file uploads.
 - **O1.4 Sort = oldest first**, so the backlog clears before new arrivals.
 - **O1.5 Filters:** ownership toggle + status (multi-select) + claim type + flags
   + free-text search on claim ID / reg / policy.
+
+### Claim detail (O2.x)
+- **O2.1 Header + two-column body** (stacked on mobile): header = claim ID, type,
+  stage, flags, payout + the engine's why-line. Left column = the work: documents
+  checklist, estimate table, status-change + note controls. Right column =
+  context: policy, vehicle, timeline/audit trail.
+- **O2.2 Engine reasoning:** always-visible summary line ("R7: payout ₹6,750 ≤
+  ₹25,000, network garage → fast track") + expandable "show the maths": per-line
+  depreciation, zero-dep applied or not and why, deductible, IDV cap, and each
+  flag's trigger reason.
+- **O2.3 Status change:** guided dropdown of valid next statuses only (e.g.
+  MANUAL_REVIEW → APPROVED / REJECTED, never → DOCS_PENDING) + a **required**
+  note; every change writes an audit event. Backend validates transitions too;
+  the UI just never offers nonsense.
+- **O2.4 REJECT_RECOMMENDED gets a dedicated choice:** 'Confirm rejection'
+  (→ REJECTED, customer finally notified — the only path where the customer is
+  told) or 'Override — send to manual review' when ops disagrees with the engine.
+  Rejection is an explicit human decision with a paper trail (playbook B4).
